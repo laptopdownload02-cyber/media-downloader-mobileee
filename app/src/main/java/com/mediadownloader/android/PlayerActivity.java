@@ -46,6 +46,7 @@ public final class PlayerActivity extends Activity {
         });
         LinearLayout top=row();
         top.addView(control("Back",this::finish));top.addView(control("Snapshot",this::snapshot));
+        top.addView(control("Tools",()->{if(source!=null)startActivity(new Intent(this,MediaToolsActivity.class).setData(source).putExtra("title",getIntent().getStringExtra("title")));}));
         top.addView(control("Lyrics",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),LRC)));
         root.addView(top);
         status=label(getIntent().getStringExtra("title"),16);root.addView(status);

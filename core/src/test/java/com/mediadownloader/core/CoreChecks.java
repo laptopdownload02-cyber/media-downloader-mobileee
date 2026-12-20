@@ -53,6 +53,15 @@ public final class CoreChecks {
         yes(Lyrics.reveal("Hello world","words",0).equals("Hello "));
         yes(Lyrics.reveal("🌸abc","typewriter",0).equals("🌸"));
         yes(Lyrics.reveal("Hello","off",0).equals("Hello"));
+        var clip=ToolPlan.create(ToolPlan.Operation.CLIP,1,0,1,3,0);
+        yes(clip.extension.equals("mp4")&&clip.options.contains("2.000"));
+        bad(()->ToolPlan.create(ToolPlan.Operation.CLIP,1,0,10,5,0));
+        bad(()->ToolPlan.create(ToolPlan.Operation.SHIFT_AUDIO,1,0,0,0,100));
+        yes(ToolPlan.create(ToolPlan.Operation.SHIFT_AUDIO,1,0,0,0,-.5).options.contains("adelay=500:all=1"));
+        yes(ToolPlan.create(ToolPlan.Operation.SHIFT_AUDIO,1,0,0,0,.5).options.contains("atrim=start=0.500,asetpts=PTS-STARTPTS"));
+        yes(ToolPlan.create(ToolPlan.Operation.MP3,1,0,0,0,0).audioOnly);
+        yes(ToolPlan.create(ToolPlan.Operation.REMUX_MP4,1,0,0,0,0).options.contains("copy"));
+        yes(ToolPlan.create(ToolPlan.Operation.COMPRESS,1,720,0,0,0).options.stream().anyMatch(x->x.contains("min(720,iw)")));
         System.out.println(checks + " core checks passed");
     }
 }

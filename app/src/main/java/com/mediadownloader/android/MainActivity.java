@@ -424,6 +424,7 @@ public final class MainActivity extends Activity {
     }
     private void settings(){
         ScrollView scroll=new ScrollView(this);LinearLayout content=column();scroll.addView(content);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        content.addView(button("Local media tools",false,()->startActivity(new Intent(this,MediaToolsActivity.class))),margins(-1,dp(48),0,8));
         content.addView(text("Downloads",17,ink,true),margins(-1,-2,0,8));
         content.addView(text("Simultaneous transfers",14,ink,false));
         Spinner parallel=spinner(Arrays.asList("1 (recommended)","2","3"));parallel.setSelection(app.settings.parallel()-1);

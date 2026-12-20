@@ -75,6 +75,13 @@ final class NativeRuntime {
                 context.getCacheDir(),cancel,lines);
     }
 
+    int ffmpeg(List<String> args,File working,CancelToken cancel,Consumer<String> lines)throws Exception{
+        ensure();
+        ArrayList<String> cmd=new ArrayList<>(Arrays.asList(ffmpeg.getAbsolutePath(),"-hide_banner","-nostdin","-loglevel","error","-y"));
+        cmd.addAll(args);
+        return supervise(cmd,working,cancel,lines);
+    }
+
     int ffmpegCheck(CancelToken cancel,Consumer<String> lines)throws Exception{
         ensure();
         return supervise(Arrays.asList(ffmpeg.getAbsolutePath(),"-version"),context.getCacheDir(),cancel,lines);
