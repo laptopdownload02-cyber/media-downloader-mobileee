@@ -96,7 +96,7 @@ final class GalleryEngine {
                 String source=f.getName();int dot=source.lastIndexOf('.');String name=Rules.safeName(dot<0?source:source.substring(0,dot));
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME,name+"."+ext(mime));
                 v.put(MediaStore.MediaColumns.MIME_TYPE,mime);
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/"+Rules.destination(job.scope,job.kind,job.url));
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/"+Rules.destination(job.scope,job.kind,job.url,job.options.enabled("platformFolders")));
                 v.put(MediaStore.MediaColumns.IS_PENDING,1);
                 uri=app.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,v);
                 if(uri==null)throw new IOException("Output unavailable");

@@ -1,0 +1,15 @@
+{
+  "desktop_version": "8.44.66",
+  "unchanged_source_sha256": {
+    "commands.py": "084d037f34798a585a1e9a7e83b51962abba57a6f7541d80b8b3a1cc4d420428",
+    "models.py": "19872f94fadcc145d9840eaabe5828e3fa96ba84b506186f338d2bf8c960f3cd",
+    "settings.py": "99f225287cd79177f9045629f65d28552a343fcb0ffb30cdbcffc2d0d4b90d72",
+    "optionaltools.py": "9181be8fae46765967633834b655cf4a0655fee9b5eb50ea642a8655f84a2534",
+    "cookies.py": "af99d98c8ff6c56b55660c37ead61fa8e771c9c0835519b0c263368b9bd429fc",
+    "music.py": "9b7997d29d5d5996ce8007eb55467b695d70fb809e235135b454673926417586",
+    "hlsquality.py": "28c5a89775a47c6f01f808fbcd39f1272ea9499c84258e7a0e6b43c56cc8ae0e"
+  },
+  "formats": "portable functions extracted unchanged",
+  "mori_adapters": "SERVERS catalog only; no provider implementation copied",
+  "paths": "Android adapter"
+}

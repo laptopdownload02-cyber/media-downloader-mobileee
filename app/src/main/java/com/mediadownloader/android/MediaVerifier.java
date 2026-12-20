@@ -39,7 +39,9 @@ final class MediaVerifier {
             if(mime!=null&&mime.startsWith("audio/"))audio=true;
             if(f.containsKey(MediaFormat.KEY_DURATION))duration=Math.max(duration,f.getLong(MediaFormat.KEY_DURATION));
         }
-        if(duration<=0 || !Rules.verifiedHeight(job.kind,job.height,height,audio))
+        boolean valid=job.kind==Rules.Kind.AUDIO ? audio&&height==0 :
+                job.kind!=Rules.Kind.IMAGE && height>0 && (job.height==0||height==job.height) && (audio||!job.requiresAudio);
+        if(duration<=0 || !valid)
             throw new IOException("File does not match requested playable quality");
         return new Result(height,audio,duration);
     }

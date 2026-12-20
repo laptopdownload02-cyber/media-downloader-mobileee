@@ -115,7 +115,13 @@ public final class Rules {
 
     public static String destination(Scope scope, Kind kind, String url) {
         if(scope == Scope.OTHER) return "Media Downloader/Other Media/" + platform(url);
-        return "Media Downloader/" + (kind == Kind.AUDIO ? "Music" : kind == Kind.LIVE ? "Live" : kind == Kind.IMAGE ? "Images" : "Videos");
+        return destination(scope,kind,url,true);
+    }
+
+    public static String destination(Scope scope,Kind kind,String url,boolean platformFolders){
+        if(scope==Scope.OTHER)return "Media Downloader/Other Media/"+platform(url);
+        String base="Media Downloader/"+(kind==Kind.AUDIO?"Audio":kind==Kind.LIVE?"Live":kind==Kind.IMAGE?"Images":"Video");
+        return platformFolders?base+"/"+platform(url):base;
     }
 
     public static String duplicateKey(String url, Scope scope, Kind kind, int height) {

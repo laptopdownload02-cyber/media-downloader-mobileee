@@ -38,9 +38,21 @@ final class NativeRuntime {
         helpers=new File(context.getNoBackupFilesDir(),"helpers-v1");
         if(!helpers.isDirectory()&&!helpers.mkdirs())throw new IOException("Cannot install provider helpers");
         installAssets("desktop_live",new File(helpers,"desktop_live"));
+        installAssets("desktop_core",new File(helpers,"desktop_core"));
         for(File f:new File[]{python,ffmpeg,quickjs,yt,supervisor})if(!f.isFile()||f.length()==0)
             throw new IOException("Runtime installation incomplete");
         ready=true;diagnostics.event("runtime.ready");
+    }
+
+    int desktop(String operation,org.json.JSONObject request,File working,CancelToken cancel,Consumer<String> lines)throws Exception{
+        ensure();
+        if(!working.isDirectory()&&!working.mkdirs())throw new IOException("Cannot create desktop engine workspace");
+        request.put("work",working.getAbsolutePath()).put("python",python.getAbsolutePath()).put("yt",yt.getAbsolutePath()).put("ffmpeg",ffmpeg.getAbsolutePath()).put("quickjs",quickjs.getAbsolutePath());
+        File config=new File(working,"desktop-request-"+UUID.randomUUID()+".json");
+        try{
+            try(FileOutputStream out=new FileOutputStream(config)){out.write(request.toString().getBytes(StandardCharsets.UTF_8));}
+            return supervise(Arrays.asList(python.getAbsolutePath(),"-m","desktop_core.bridge",operation,config.getAbsolutePath()),helpers,cancel,lines);
+        }finally{config.delete();}
     }
 
     int yt(List<String> args,File working,CancelToken cancel,Consumer<String> lines)throws Exception{

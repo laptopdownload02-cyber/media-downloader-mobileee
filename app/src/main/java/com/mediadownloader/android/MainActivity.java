@@ -142,7 +142,7 @@ public final class MainActivity extends Activity {
                 if(content!=null){input.setText(content.toString().trim());input.setSelection(input.length());}
             }else toast("Clipboard is empty");
         });
-        analyzeBtn=button("Analyze",true,this::analyze);
+        analyzeBtn=button("Analyze",false,this::analyze);
         actions.addView(paste,new LinearLayout.LayoutParams(0,dp(44),1));
         LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,dp(44),1);ap.leftMargin=dp(8);actions.addView(analyzeBtn,ap);
         composer.addView(actions);
@@ -165,7 +165,7 @@ public final class MainActivity extends Activity {
                     }).show();
             }catch(Exception ex){toast("Paste a valid HTTPS gallery link");}
         }),margins(-1,dp(44),6,0));
-        previewText=text("Choose Analyze to load available quality.",13,muted,false);previewText.setMaxLines(2);
+        previewText=text("Paste a link, then Download or Analyze for available quality.",13,muted,false);previewText.setMaxLines(2);
         LinearLayout previewRow=row();
         thumbnail=new ImageView(this);thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
         thumbnail.setBackground(rounded(background,8,outline));thumbnail.setVisibility(View.GONE);
@@ -173,18 +173,19 @@ public final class MainActivity extends Activity {
         previewRow.addView(thumbnail,thumbParams);previewRow.addView(previewText,new LinearLayout.LayoutParams(0,-2,1));
         composer.addView(previewRow,margins(-1,-2,12,6));
         LinearLayout selects=row();
-        mode=spinner(Arrays.asList("Video","Audio"));quality=spinner(Arrays.asList("Best available"));
+        mode=spinner(Arrays.asList("Video","Audio","Live recording","Image gallery"));quality=spinner(defaultQualities());
         selects.addView(mode,new LinearLayout.LayoutParams(0,dp(48),1));
         LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(0,dp(48),1);qp.leftMargin=dp(8);selects.addView(quality,qp);
         composer.addView(selects);
         downloadBtn=button("Download",true,this::enqueue);
-        downloadBtn.setEnabled(false);downloadBtn.setAlpha(.5f);
+        setDownloadEnabled(validInput());
         composer.addView(downloadBtn,margins(-1,dp(48),8,0));
         body.addView(composer,margins(-1,-2,0,10));
         input.addTextChangedListener(new SimpleWatcher(){
             @Override public void afterTextChanged(Editable e){
                 draft=e.toString();cancelAnalysis();preview=null;previewUrl="";
-                previewText.setText("Analyze the new link to choose quality.");thumbnail.setImageDrawable(null);thumbnail.setVisibility(View.GONE);setDownloadEnabled(false);
+                previewText.setText("Analyze for available quality, or download directly.");thumbnail.setImageDrawable(null);thumbnail.setVisibility(View.GONE);
+                spinnerValues(mode,Arrays.asList("Video","Audio","Live recording","Image gallery"));spinnerValues(quality,defaultQualities());setDownloadEnabled(validInput());
                 analyzeBtn.setEnabled(true);
             }
         });
@@ -208,6 +209,8 @@ public final class MainActivity extends Activity {
         };
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);
     }
+    private List<String> defaultQualities(){return Arrays.asList("Best available","4320p","2160p","1440p","1080p","720p","480p","360p");}
+    private boolean validInput(){try{if(input==null)return false;Rules.validatedUrl(input.getText().toString());return true;}catch(RuntimeException e){return false;}}
     private void setDownloadEnabled(boolean enabled){if(downloadBtn!=null){downloadBtn.setEnabled(enabled);downloadBtn.setAlpha(enabled?1f:.5f);}}
     private void cancelAnalysis(){generation++;if(analyzeToken!=null)analyzeToken.stop();analyzeToken=null;}
 
@@ -216,7 +219,7 @@ public final class MainActivity extends Activity {
         try{url=Rules.validatedUrl(input.getText().toString());}catch(IllegalArgumentException e){toast(e.getMessage());return;}
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(),0);
         cancelAnalysis();long ticket=generation;CancelToken token=new CancelToken();analyzeToken=token;
-        analyzeBtn.setEnabled(false);setDownloadEnabled(false);previewText.setText("Reading media information…");
+        analyzeBtn.setEnabled(false);setDownloadEnabled(true);previewText.setText("Reading media information…");
         analysisWorker.execute(()->{
             File work=new File(getCacheDir(),"analysis/"+UUID.randomUUID());
             try{
@@ -225,11 +228,12 @@ public final class MainActivity extends Activity {
                 MediaAnalyzer.Preview result=new MediaAnalyzer(app).analyze(url,token,work);
                 handler.post(()->{
                     if(ticket!=generation||isDestroyed()||input==null)return;
-                    preview=result;previewUrl=url;previewText.setText(result.title()+(result.live()?" • LIVE":""));
+                    preview=result;previewUrl=url;previewText.setText(result.title()+(result.live()?" • LIVE":"")+(result.uploader().isEmpty()?"":" • "+result.uploader()));
                     ArrayList<String> modes=new ArrayList<>();
                     if(result.live())modes.add("Live recording");
-                    else modes.add("Video");
+                    else if(result.video())modes.add("Video");
                     if(result.audio()&&!result.live())modes.add("Audio");
+                    modes.add("Image gallery");
                     ArrayList<String> qualities=new ArrayList<>();qualities.add("Best available");
                     for(int n:result.heights())qualities.add(n+"p");
                     spinnerValues(mode,modes);spinnerValues(quality,qualities);
@@ -240,8 +244,8 @@ public final class MainActivity extends Activity {
                 app.diagnostics.event("analysis.failure "+e.getClass().getSimpleName());
                 handler.post(()->{
                     if(ticket!=generation||isDestroyed()||input==null)return;
-                    previewText.setText("Could not analyze this link. Check network and access, then retry.");
-                    analyzeBtn.setEnabled(true);setDownloadEnabled(false);
+                    previewText.setText("Analyze failed. Check Diagnostics for the cause, or try direct Download.");
+                    analyzeBtn.setEnabled(true);setDownloadEnabled(validInput());
                 });
             }finally{DownloadEngine.deleteTree(work);}
         });
@@ -308,7 +312,7 @@ public final class MainActivity extends Activity {
                 ioWorker.execute(()->{
                     int added=0;
                     try{
-                        for(BatchPlanner.Entry item:entries)if(app.jobs.enqueue(new Job(item.url,item.title,scope,kind,height)))added++;
+                        for(BatchPlanner.Entry item:entries){Job itemJob=new Job(item.url,item.title,scope,kind,height);itemJob.options=app.settings.desktopOptions();if(app.jobs.enqueue(itemJob))added++;}
                         final int count=added;
                         handler.post(()->{if(!isDestroyed()){if(count>0)startTransfer(DownloadService.ACTION_RUN,null);toast(count+" tasks added");}});
                     }catch(Exception e){
@@ -322,12 +326,13 @@ public final class MainActivity extends Activity {
     private void enqueue(){
         try{
             String url=Rules.validatedUrl(input.getText().toString());
-            if(preview==null||!url.equals(previewUrl)){toast("Analyze this link first");return;}
+            boolean analyzed=preview!=null&&url.equals(previewUrl);
             String choice=String.valueOf(mode.getSelectedItem());
-            Rules.Kind kind="Audio".equals(choice)?Rules.Kind.AUDIO:"Live recording".equals(choice)?Rules.Kind.LIVE:Rules.Kind.VIDEO;
+            Rules.Kind kind="Audio".equals(choice)?Rules.Kind.AUDIO:"Live recording".equals(choice)?Rules.Kind.LIVE:"Image gallery".equals(choice)?Rules.Kind.IMAGE:Rules.Kind.VIDEO;
             String selected=String.valueOf(quality.getSelectedItem());
-            int h=kind==Rules.Kind.AUDIO||"Best available".equals(selected)?0:Integer.parseInt(selected.replace("p",""));
-            Job j=new Job(url,preview.title(),tab==1?Rules.Scope.OTHER:Rules.Scope.MAIN,kind,h);
+            int h=kind==Rules.Kind.AUDIO||kind==Rules.Kind.IMAGE||"Best available".equals(selected)?0:Integer.parseInt(selected.replace("p",""));
+            Job j=new Job(url,analyzed?preview.title():Rules.platform(url)+" media",tab==1?Rules.Scope.OTHER:Rules.Scope.MAIN,kind,h);
+            j.options=app.settings.desktopOptions();j.requiresAudio=!analyzed||preview.audio();
             if(!app.jobs.enqueue(j)){toast("An identical task already exists in queue or history");return;}
             startTransfer(DownloadService.ACTION_RUN,null);toast("Added to queue");
         }catch(Exception e){toast("Cannot add task safely");app.diagnostics.event("queue.enqueue_failed");}
@@ -440,10 +445,48 @@ public final class MainActivity extends Activity {
             handler.post(()->{if(!isDestroyed()&&tab==4)result.setText(stat.toString());});
         });
     }
+    private void desktopOptionsDialog(){
+        DesktopOptions old=app.settings.desktopOptions();
+        ScrollView scroll=new ScrollView(this);LinearLayout form=column();pad(form,16,8);scroll.addView(form);
+        String[][] labels={{"Audio format","M4A","MP3"},{"Audio language","Default","Indonesian","English","Japanese"},
+            {"File naming","Title [ID]","Title","Date - Title","Title [Quality]","Account - Title","Title - Account","Date - Account - Title"},
+            {"Subtitle language","Indonesian + English","Indonesian","English","Japanese + English","All languages"},
+            {"Speed limit","Unlimited","500 KB/s","1 MB/s","2 MB/s","5 MB/s","10 MB/s"}};
+        String[][] values={{"audioFormat","m4a","mp3"},{"audioLanguage","default","id","en","ja"},
+            {"naming","title_id","title","date","quality","account_title","title_account","date_account_title"},
+            {"subtitleLanguage","id_en","id","en","ja_en","all"},{"speedLimit","unlimited","500k","1m","2m","5m","10m"}};
+        List<Spinner> choices=new ArrayList<>();
+        for(int i=0;i<labels.length;i++){
+            form.addView(text(labels[i][0],14,ink,true));
+            Spinner field=spinner(Arrays.asList(Arrays.copyOfRange(labels[i],1,labels[i].length)));
+            field.setSelection(Math.max(0,Arrays.asList(Arrays.copyOfRange(values[i],1,values[i].length)).indexOf(old.string(values[i][0]))));
+            form.addView(field,margins(-1,dp(48),0,8));choices.add(field);
+        }
+        form.addView(text("Parallel stream fragments",14,ink,true));
+        Spinner fragments=spinner(Arrays.asList("1 (recommended)","2","3","4"));fragments.setSelection(old.number("fragments")-1);form.addView(fragments,margins(-1,dp(48),0,8));
+        String[] keys={"subtitles","embedSubtitles","automaticSubtitles","metadata","compatibleBest","liveFromStart","platformFolders"};
+        String[] names={"Save subtitle files","Embed subtitles","Include automatic captions","Embed metadata","Compatible best quality (up to 1080p)","YouTube live from start","Separate platform folders"};
+        ArrayList<Switch> switches=new ArrayList<>();
+        for(int i=0;i<keys.length;i++){
+            Switch v=new Switch(this);v.setText(names[i]);v.setTextColor(ink);v.setChecked(old.enabled(keys[i]));
+            form.addView(v,margins(-1,dp(48),0,4));switches.add(v);
+        }
+        new AlertDialog.Builder(this).setTitle("Download preferences").setView(scroll).setNegativeButton("Cancel",null)
+            .setPositiveButton("Save",(d,w)->{
+                try{
+                    org.json.JSONObject next=new org.json.JSONObject();
+                    for(int i=0;i<values.length;i++)next.put(values[i][0],values[i][1+choices.get(i).getSelectedItemPosition()]);
+                    for(int i=0;i<keys.length;i++)next.put(keys[i],switches.get(i).isChecked());
+                    next.put("fragments",fragments.getSelectedItemPosition()+1);
+                    app.settings.desktopOptions(new DesktopOptions(next));toast("Preferences saved");
+                }catch(org.json.JSONException ex){toast("Preferences could not be saved");}
+            }).show();
+    }
     private void settings(){
         ScrollView scroll=new ScrollView(this);LinearLayout content=column();scroll.addView(content);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         content.addView(button("Local media tools",false,()->startActivity(new Intent(this,MediaToolsActivity.class))),margins(-1,dp(48),0,8));
         content.addView(text("Downloads",17,ink,true),margins(-1,-2,0,8));
+        content.addView(button("Download preferences",false,this::desktopOptionsDialog),margins(-1,dp(48),0,8));
         content.addView(text("Simultaneous transfers",14,ink,false));
         Spinner parallel=spinner(Arrays.asList("1 (recommended)","2","3"));parallel.setSelection(app.settings.parallel()-1);
         parallel.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){

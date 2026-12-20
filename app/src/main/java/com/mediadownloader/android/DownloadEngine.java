@@ -6,7 +6,6 @@ import java.util.*;
 import java.util.regex.*;
 
 final class DownloadEngine {
-    private static final Pattern PERCENT=Pattern.compile("^MDP:\\s*(\\d+(?:\\.\\d+)?)%");
     private final MediaApp app;
     private final MediaPublisher publisher;
     DownloadEngine(MediaApp app){this.app=app;publisher=new MediaPublisher(app);}
@@ -14,6 +13,7 @@ final class DownloadEngine {
     void run(Job job,CancelToken token){
         if(job.kind==Rules.Kind.IMAGE){new GalleryEngine(app).run(job,token);return;}
         File stage=new File(app.getFilesDir(),"jobs/"+job.id);
+        EngineFailure problem=new EngineFailure();
         try{
             if(!stage.isDirectory()&&!stage.mkdirs())throw new IOException("Could not prepare task storage");
             MediaPublisher.Published previously=publisher.recover(stage,job);
@@ -32,43 +32,35 @@ final class DownloadEngine {
                 if(!attempt.isDirectory()&&!attempt.mkdirs())throw new IOException("Could not prepare work area");
                 File auth=null;
                 try{
-                    ArrayList<String> args=new ArrayList<>(Arrays.asList("--no-playlist","--newline","--no-mtime",
-                            "--socket-timeout","15","--retries","2","--fragment-retries","2","--continue",
-                            "--progress","--progress-template","download:MDP:%(progress._percent_str)s",
-                            "--print","after_move:MD_FILE:%(filepath)s","--no-simulate","--trim-filenames","140",
-                            "-o",new File(attempt,"%(title).120B [%(id)s].%(ext)s").getAbsolutePath(),
-                            "-f",Rules.selector(job.kind,job.height)));
-                    if(job.kind==Rules.Kind.AUDIO)Collections.addAll(args,"--extract-audio","--audio-format","m4a");
-                    else Collections.addAll(args,"--merge-output-format","mp4/mkv");
+                    org.json.JSONObject request=new org.json.JSONObject().put("url",job.url).put("kind",job.kind.name())
+                        .put("height",job.height).put("layer",layer.name()).put("options",job.options.data).put("requiresAudio",job.requiresAudio);
                     if(layer==Rules.Layer.COOKIES||((layer==Rules.Layer.NATIVE_RECOVERY||layer==Rules.Layer.ALTERNATE_NATIVE)&&app.settings.cookies().isFile())){
                         auth=new File(attempt,"attempt.cookies.txt");
                         try(InputStream in=new FileInputStream(app.settings.cookies());OutputStream out=new FileOutputStream(auth)){NativeRuntime.copy(in,out);}
-                        Collections.addAll(args,"--cookies",auth.getAbsolutePath());
+                        request.put("cookie",auth.getAbsolutePath());
                     }
-                    if(layer==Rules.Layer.NATIVE_RECOVERY)Collections.addAll(args,"--force-ipv4","--downloader","native","--concurrent-fragments","1");
-                    if(layer==Rules.Layer.ALTERNATE_NATIVE)Collections.addAll(args,"--format-sort","proto:https,vcodec:h264,acodec:aac");
-                    String inputUrl=job.url;
                     if(job.kind==Rules.Kind.LIVE&&LiveProvider.supported(job.url)){
                         try{
-                            org.json.JSONObject publicStream=LiveProvider.lookup(app,"resolve",job.url,job.height,auth!=null,token);
-                            if("live".equals(publicStream.optString("state"))){
-                                inputUrl=Rules.validatedUrl(publicStream.getString("url"));
-                                // A direct selected rendition may omit height metadata in yt-dlp.
-                                // Keep the exact post-download height verification unchanged.
-                                if(job.height==0||publicStream.optInt("height")==job.height)
-                                    args.set(args.indexOf("-f")+1,Rules.selector(job.kind,0));
-                                String referer=publicStream.optString("referer","");
-                                if(!referer.isEmpty())Collections.addAll(args,"--referer",Rules.validatedUrl(referer));
+                            org.json.JSONObject stream=LiveProvider.lookup(app,"resolve",job.url,job.height,auth!=null,token);
+                            if("live".equals(stream.optString("state"))){
+                                request.put("inputUrl",Rules.validatedUrl(stream.getString("url")));
+                                request.put("directExact",job.height==0||stream.optInt("height")==job.height);
+                                if(!stream.optString("referer").isEmpty())request.put("referer",Rules.validatedUrl(stream.optString("referer")));
                             }
                         }catch(Exception resolverError){app.diagnostics.event("download.public_live_fallback");}
                     }
                     if(token.stopped())break;
-                    args.add("--");args.add(inputUrl);
-                    int exit=app.runtime.yt(args,attempt,token,line->{
-                        Matcher m=PERCENT.matcher(line);
-                        if(m.find()){
-                            try{app.jobs.progress(job.id,(int)Float.parseFloat(m.group(1)),"Downloading");}catch(NumberFormatException ignored){}
+                    int exit=app.runtime.desktop("download",request,attempt,token,line->{
+                        if(line.startsWith("DL|")){
+                            String[] p=line.split("\\|",-1);
+                            try{
+                                double downloaded=Double.parseDouble(p[1]),total=0;
+                                try{total=Double.parseDouble(p[2]);}catch(NumberFormatException ignored){}
+                                if(total<=0)try{total=Double.parseDouble(p[3]);}catch(NumberFormatException ignored){}
+                                if(total>0)app.jobs.progress(job.id,(int)(downloaded/total*100),"Downloading");
+                            }catch(NumberFormatException|IndexOutOfBoundsException ignored){}
                         }else if(line.startsWith("[Merger]")||line.startsWith("[ExtractAudio]"))app.jobs.progress(job.id,99,"Processing");
+                        else problem.inspect(line);
                     });
                     app.diagnostics.event("download.exit "+exit);
                     // Never start the next layer behind a valid result, regardless of exit code.
@@ -78,7 +70,7 @@ final class DownloadEngine {
                 }finally{if(auth!=null)auth.delete();}
             }
             if(token.stopped())app.jobs.transition(job.id,Rules.State.STOPPED,"Stopped. Partial data retained.");
-            else app.jobs.transition(job.id,Rules.State.FAILED,"No verified output. Check access, quality or network.");
+            else{app.diagnostics.event("download.reason "+problem.message());app.jobs.transition(job.id,Rules.State.FAILED,problem.message());}
         }catch(Exception error){
             app.diagnostics.event("download.failure "+error.getClass().getSimpleName());
             try{
@@ -97,8 +89,9 @@ final class DownloadEngine {
         complete(job,stage,publisher.publish(candidate,stage,job,info));
     }
 
-    private void complete(Job job,File stage,MediaPublisher.Published saved)throws IOException{
-        app.jobs.complete(job.id,saved.uri(),saved.height());
+    private void complete(Job job,File stage,MediaPublisher.Published saved)throws Exception{
+        List<String> sidecars=new SidecarPublisher(app).publish(stage,job,saved);
+        app.jobs.complete(job.id,saved.uri(),saved.height(),sidecars);
         app.diagnostics.event("download.complete");
         // Only remove app-managed staging after the durable queue receipt is saved.
         deleteTree(stage);
@@ -116,7 +109,7 @@ final class DownloadEngine {
         // If a purported completed file contains both tracks but violates the height,
         // preserve it rather than silently promoting lower quality.
         if(afterAttempt)for(File f:candidates){
-            Job best=new Job(job.url,job.name,job.scope,job.kind,0);
+            Job best=new Job(job.url,job.name,job.scope,job.kind,0);best.requiresAudio=job.requiresAudio;
             try{MediaVerifier.verify(f,best);}catch(IOException unplayable){continue;}
             throw new IOException("Actual quality does not match requested quality");
         }

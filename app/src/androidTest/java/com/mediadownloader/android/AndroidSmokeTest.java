@@ -50,6 +50,42 @@ public class AndroidSmokeTest {
             DownloadEngine.deleteTree(staging);
         }
     }
+    @Test public void actualHttpsPreviewDownloadAndAudioConversion() throws Exception {
+        // User-owned generated fixture, frozen to a known source commit. Exercise
+        // real network TLS, embedded yt-dlp, desktop policy, FFmpeg and MediaStore.
+        MediaApp app=app();
+        String url="https://raw.githubusercontent.com/laptopdownload02-cyber/media-downloader-mobileee/5e1992317cc70a5108a69ea39c6e2187c4fc4452/app/src/androidTest/assets/sample-720.mp4";
+        File work=new File(app.getCacheDir(),"https-preview-"+UUID.randomUUID());
+        assertTrue(work.mkdirs());
+        try{
+            MediaAnalyzer.Preview preview=new MediaAnalyzer(app).analyze(url,new CancelToken(),work);
+            assertTrue("Authoritative preview must have a title",!preview.title().isEmpty());assertTrue(preview.video());
+        }finally{DownloadEngine.deleteTree(work);}
+        Job videoJob=new Job(url,"HTTPS test video",Rules.Scope.MAIN,Rules.Kind.VIDEO,0);
+        Job audioJob=new Job(url,"HTTPS test audio",Rules.Scope.MAIN,Rules.Kind.AUDIO,0);
+        audioJob.options=new DesktopOptions(new org.json.JSONObject().put("audioFormat","mp3"));
+        for(Job job:new Job[]{videoJob,audioJob}){
+            try{
+                assertTrue(app.jobs.enqueue(job));
+                Job claimed=app.jobs.claimNext();assertNotNull(claimed);assertEquals(job.id,claimed.id);
+                new DownloadEngine(app).run(claimed,new CancelToken());
+                Job completed=app.jobs.get(job.id);
+                assertEquals("Actual HTTPS transfer failed: "+completed.detail+" / "+app.diagnostics.read(),Rules.State.COMPLETE,completed.state);
+                Uri uri=Uri.parse(completed.uri);MediaVerifier.Result verified=MediaVerifier.verify(app,uri,job);
+                if(job.kind==Rules.Kind.VIDEO)assertEquals(720,verified.height());
+                else {assertEquals(0,verified.height());assertTrue(verified.audio());}
+            }finally{
+                Job current=app.jobs.get(job.id);
+                if(current!=null){
+                    if(!current.uri.isEmpty())app.getContentResolver().delete(Uri.parse(current.uri),null,null);
+                    for(String side:current.sidecarUris)app.getContentResolver().delete(Uri.parse(side),null,null);
+                    if(Rules.active(current.state))app.jobs.transition(job.id,Rules.State.FAILED,"Test cleanup");
+                    app.jobs.removeRecord(job.id);
+                }
+                DownloadEngine.deleteTree(new File(app.getFilesDir(),"jobs/"+job.id));
+            }
+        }
+    }
     @Test public void durableQueueAndDeduplication() throws Exception {
         MediaApp app=app();
         Job job=new Job("https://example.invalid/test-"+UUID.randomUUID(),"Queue test",Rules.Scope.MAIN,Rules.Kind.VIDEO,720);

@@ -86,7 +86,7 @@ final class JobStore {
         if(j==null||!Rules.canTransition(j.state,state))return;
         Job previous=j.copy();
         j.state=state;j.detail=detail;j.updated=System.currentTimeMillis();
-        if(state==Rules.State.QUEUED){j.progress=0;j.actualHeight=0;j.uri="";j.mediaUris.clear();}
+        if(state==Rules.State.QUEUED){j.progress=0;j.actualHeight=0;j.uri="";j.mediaUris.clear();j.sidecarUris.clear();}
         try{persist();}catch(IOException e){jobs.set(jobs.indexOf(j),previous);throw e;}
         changed();
     }
@@ -102,12 +102,13 @@ final class JobStore {
         }
         changed();
     }
-    synchronized void complete(String id,String uri,int actualHeight)throws IOException{
+    synchronized void complete(String id,String uri,int actualHeight)throws IOException{complete(id,uri,actualHeight,Collections.emptyList());}
+    synchronized void complete(String id,String uri,int actualHeight,List<String> sidecars)throws IOException{
         Job j=find(id);
         if(j==null||!Rules.canTransition(j.state,Rules.State.COMPLETE))throw new IOException("Invalid completion");
         Job previous=j.copy();
         j.state=Rules.State.COMPLETE;j.uri=uri;j.mediaUris=new ArrayList<>(Arrays.asList(uri));j.actualHeight=actualHeight;j.progress=100;
-        j.detail="Saved and verified";j.updated=System.currentTimeMillis();
+        j.sidecarUris=new ArrayList<>(sidecars);j.detail="Saved and verified"+(sidecars.isEmpty()?"":" • "+sidecars.size()+" companion files");j.updated=System.currentTimeMillis();
         try{persist();}catch(IOException e){jobs.set(jobs.indexOf(j),previous);throw e;}
         changed();
     }

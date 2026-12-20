@@ -18,9 +18,11 @@ final class Settings {
     void logging(boolean on){prefs.edit().putBoolean("logging",on).apply();}
     boolean light(){return prefs.getBoolean("light",false);}
     void light(boolean on){prefs.edit().putBoolean("light",on).apply();}
+    DesktopOptions desktopOptions(){try{return new DesktopOptions(new org.json.JSONObject(prefs.getString("desktopOptions","{}")));}catch(org.json.JSONException e){return new DesktopOptions();}}
+    void desktopOptions(DesktopOptions options){prefs.edit().putString("desktopOptions",options.data.toString()).apply();}
     org.json.JSONObject backup()throws org.json.JSONException{
         return new org.json.JSONObject().put("schema",1).put("format","media-downloader-android-settings")
-                .put("parallel",parallel()).put("logging",logging()).put("light",light()).put("recoverySeconds",recoverySeconds()).put("captureChat",captureChat());
+                .put("parallel",parallel()).put("logging",logging()).put("light",light()).put("recoverySeconds",recoverySeconds()).put("captureChat",captureChat()).put("desktopOptions",desktopOptions().data);
     }
     void restore(org.json.JSONObject data)throws org.json.JSONException{
         if(data.getInt("schema")!=1||!"media-downloader-android-settings".equals(data.getString("format")))
@@ -28,7 +30,7 @@ final class Settings {
         int n=data.getInt("parallel");
         if(n<1||n>3)throw new org.json.JSONException("Invalid concurrency");
         boolean enabled=data.getBoolean("logging"),paper=data.getBoolean("light");
-        if(!prefs.edit().putInt("parallel",n).putBoolean("logging",enabled).putBoolean("light",paper).putInt("recoverySeconds",data.optInt("recoverySeconds",30)==10?10:30).putBoolean("captureChat",data.optBoolean("captureChat",false)).commit())
+        if(!prefs.edit().putInt("parallel",n).putBoolean("logging",enabled).putBoolean("light",paper).putInt("recoverySeconds",data.optInt("recoverySeconds",30)==10?10:30).putBoolean("captureChat",data.optBoolean("captureChat",false)).putString("desktopOptions",new DesktopOptions(data.optJSONObject("desktopOptions")).data.toString()).commit())
             throw new org.json.JSONException("Settings could not be committed");
     }
     File cookies(){return new File(context.getNoBackupFilesDir(),"authorized.cookies.txt");}

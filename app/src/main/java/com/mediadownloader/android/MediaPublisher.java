@@ -16,9 +16,9 @@ import java.util.Locale;
  * A retry recovers an existing published result instead of creating a duplicate. */
 final class MediaPublisher {
     static final class Published {
-        private final String uri; private final int height;
-        Published(String uri,int height){this.uri=uri;this.height=height;}
-        String uri(){return uri;} int height(){return height;}
+        private final String uri; private final int height; private final File source;
+        Published(String uri,int height,File source){this.uri=uri;this.height=height;this.source=source;}
+        String uri(){return uri;} int height(){return height;} File source(){return source;}
     }
     private final Context context;
     MediaPublisher(Context c){context=c;}
@@ -47,16 +47,25 @@ final class MediaPublisher {
             throw bad;
         }
         if(pending)commitVisible(uri);
-        return new Published(uri.toString(),info.height());
+        File source=null;
+        String relative=meta.optString("source");
+        if(!relative.isEmpty()){
+            File candidate=new File(staging,relative);
+            if(candidate.isFile()&&candidate.getCanonicalPath().startsWith(staging.getCanonicalPath()+File.separator))source=candidate;
+        }
+        return new Published(uri.toString(),info.height(),source);
     }
 
     Published publish(File source,File staging,Job job,MediaVerifier.Result info)throws Exception{
         Published previous=recover(staging,job);if(previous!=null)return previous;
         String ext=extension(source.getName());
         ContentValues values=new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME,Rules.safeName(job.name)+"."+ext);
+        String filename=source.getName();
+        String stem=filename.substring(0,filename.length()-ext.length()-1);
+        if("recording".equals(stem))stem=job.name+" "+new java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss",Locale.ROOT).format(new java.util.Date(job.created));
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME,Rules.safeName(stem)+"."+ext);
         values.put(MediaStore.MediaColumns.MIME_TYPE,mime(ext));
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/"+Rules.destination(job.scope,job.kind,job.url));
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/"+Rules.destination(job.scope,job.kind,job.url,job.options.enabled("platformFolders")));
         values.put(MediaStore.MediaColumns.IS_PENDING,1);
         ContentResolver resolver=context.getContentResolver();
         Uri uri=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
@@ -64,7 +73,7 @@ final class MediaPublisher {
         AtomicFile journal=new AtomicFile(new File(staging,"publication.json"));
         FileOutputStream record=null;
         try{
-            record=journal.startWrite();record.write(new JSONObject().put("uri",uri.toString()).put("bytes",source.length()).toString().getBytes(StandardCharsets.UTF_8));
+            record=journal.startWrite();record.write(new JSONObject().put("uri",uri.toString()).put("bytes",source.length()).put("source",staging.getCanonicalFile().toPath().relativize(source.getCanonicalFile().toPath()).toString()).toString().getBytes(StandardCharsets.UTF_8));
             journal.finishWrite(record);record=null;
         }catch(Exception e){
             if(record!=null)journal.failWrite(record);
@@ -82,7 +91,7 @@ final class MediaPublisher {
         }
         MediaVerifier.Result saved=MediaVerifier.verify(context,uri,job);
         commitVisible(uri);
-        return new Published(uri.toString(),saved.height());
+        return new Published(uri.toString(),saved.height(),source);
     }
 
     private void commitVisible(Uri uri)throws IOException{
