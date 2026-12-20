@@ -12,6 +12,7 @@ final class DownloadEngine {
     DownloadEngine(MediaApp app){this.app=app;publisher=new MediaPublisher(app);}
 
     void run(Job job,CancelToken token){
+        if(job.kind==Rules.Kind.IMAGE){new GalleryEngine(app).run(job,token);return;}
         File stage=new File(app.getFilesDir(),"jobs/"+job.id);
         try{
             if(!stage.isDirectory()&&!stage.mkdirs())throw new IOException("Could not prepare task storage");
@@ -19,6 +20,10 @@ final class DownloadEngine {
             if(previously!=null){complete(job,stage,previously);return;}
             File existing=verifiedCandidate(stage,job,true);
             if(existing!=null){publish(job,stage,existing);return;}
+            if(job.kind==Rules.Kind.LIVE&&LiveProvider.supported(job.url)){
+                File direct=new DirectRecorder(app).capture(job,stage,token);
+                if(direct!=null){publish(job,stage,direct);return;}
+            }
             for(Rules.Layer layer:Rules.nativeLayers(app.settings.cookies().isFile())){
                 if(token.stopped())break;
                 app.diagnostics.event("download.layer "+layer.name());
@@ -121,7 +126,7 @@ final class DownloadEngine {
     private static void collect(File root,List<File> files){
         File[] entries=root.listFiles();if(entries==null)return;
         for(File f:entries){
-            if(f.isDirectory())collect(f,files);
+            if(f.isDirectory()&&!f.getName().equals("direct-live-segments"))collect(f,files);
             else if(MediaPublisher.isMedia(f)&&!f.getName().contains(".temp.")&&!f.getName().matches(".*\\.f[0-9]+\\..*"))files.add(f);
         }
     }

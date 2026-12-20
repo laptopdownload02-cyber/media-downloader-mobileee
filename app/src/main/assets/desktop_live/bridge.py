@@ -56,11 +56,16 @@ def resolve(url, exact=0, reconnect=False, previous=None, cookie=None, inspect=F
     if not streams: return {"state":"unknown","title":title or ""}
     choices=set()
     eligible=[]
+    states=[]
     for stream in streams[:4]:
         if not https(stream): continue
         try:
             base, manifest=fetch(stream,referer)
             # No keys, separate audio tracks or unknown complex media for FFmpeg direct route.
+            if "#EXT-X-ENDLIST" in manifest and "#EXT-X-STREAM-INF:" not in manifest:
+                states.append("ended")
+                continue
+            states.append("unknown")
             opts=hlsquality.parse_master(manifest)
             choices.update(o["h"] for o in opts if 144<=o["h"]<=4320)
             if inspect:
@@ -70,8 +75,10 @@ def resolve(url, exact=0, reconnect=False, previous=None, cookie=None, inspect=F
                 picked=directlive.select(base,exact or None,read=lambda u:fetch(u,referer))
                 if picked: eligible.append((picked[1] or 0,picked[0]))
         except (OSError, ValueError):
+            states.append("unknown")
             continue
     if not eligible:
+        if states and all(state=="ended" for state in states): return {"state":"ended","title":title or ""}
         return {"state":"unknown","title":title or "", "thumbnail":thumb, "heights":sorted(choices,reverse=True)}
     height, direct=max(eligible)
     return {"state":"live","title":title or kind, "thumbnail":thumb, "heights":sorted(choices,reverse=True),
@@ -82,7 +89,7 @@ if __name__=="__main__":
         mode,url=sys.argv[1:3]
         exact=int(sys.argv[3]) if len(sys.argv)>3 else 0
         cookie=sys.argv[4] if len(sys.argv)>4 and sys.argv[4] else None
-        result=resolve(url,exact,cookie=cookie,inspect=mode=="inspect")
+        result=resolve(url,exact,reconnect=mode=="reconnect",cookie=cookie,inspect=mode=="inspect")
         print(json.dumps(result,ensure_ascii=False))
     except Exception:
         print('{"state":"unknown"}')

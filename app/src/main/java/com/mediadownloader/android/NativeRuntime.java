@@ -16,7 +16,7 @@ import java.util.function.Consumer;
 final class NativeRuntime {
     private final Context context;
     private final Diagnostics diagnostics;
-    private File base,bin,python,yt,ffmpeg,quickjs,supervisor,helpers;
+    private File base,bin,python,yt,ffmpeg,quickjs,supervisor,helpers,gallery;
     private boolean ready;
     NativeRuntime(Context c,Diagnostics d){context=c.getApplicationContext();diagnostics=d;}
 
@@ -49,6 +49,39 @@ final class NativeRuntime {
         cmd.add(python.getAbsolutePath());cmd.add(yt.getAbsolutePath());
         Collections.addAll(cmd,"--ignore-config","--no-cache-dir","--no-color",
                 "--ffmpeg-location",ffmpeg.getAbsolutePath(),"--js-runtimes","quickjs:"+quickjs.getAbsolutePath());
+        cmd.addAll(args);
+        return supervise(cmd,working,cancel,lines);
+    }
+
+    private synchronized void ensureGallery()throws Exception{
+        ensure();
+        gallery=new File(context.getNoBackupFilesDir(),"gallery-python-1.30.10");
+        File marker=new File(gallery,".complete");
+        if(marker.isFile())return;
+        DownloadEngine.deleteTree(gallery);
+        if(!gallery.mkdirs())throw new IOException("Gallery extractors could not be installed");
+        long total=0;int count=0;String root=gallery.getCanonicalPath()+File.separator;
+        try(java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(context.getAssets().open("gallery-python.zip"))){
+            java.util.zip.ZipEntry entry;
+            while((entry=zip.getNextEntry())!=null){
+                if(++count>15000)throw new IOException("Excessive gallery package");
+                File out=new File(gallery,entry.getName());
+                if(!out.getCanonicalPath().startsWith(root))throw new IOException("Invalid gallery package path");
+                if(entry.isDirectory()){if(!out.isDirectory()&&!out.mkdirs())throw new IOException("Cannot create gallery directory");continue;}
+                File parent=out.getParentFile();
+                if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("Cannot create gallery directory");
+                try(OutputStream stream=new FileOutputStream(out)){
+                    byte[] buf=new byte[65536];int n;
+                    while((n=zip.read(buf))!=-1){total+=n;if(total>64L*1024*1024)throw new IOException("Gallery package too large");stream.write(buf,0,n);}
+                }
+            }
+            if(!new File(gallery,"gallery_dl/__main__.py").isFile()||!marker.createNewFile())throw new IOException("Missing gallery runtime");
+        }catch(Exception e){DownloadEngine.deleteTree(gallery);throw e;}
+    }
+    int gallery(List<String> args,File working,CancelToken cancel,Consumer<String> lines)throws Exception{
+        ensureGallery();
+        ArrayList<String> cmd=new ArrayList<>(Arrays.asList(python.getAbsolutePath(),"-c",
+            "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('gallery_dl',run_name='__main__')",gallery.getAbsolutePath()));
         cmd.addAll(args);
         return supervise(cmd,working,cancel,lines);
     }

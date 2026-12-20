@@ -86,7 +86,7 @@ final class JobStore {
         if(j==null||!Rules.canTransition(j.state,state))return;
         Job previous=j.copy();
         j.state=state;j.detail=detail;j.updated=System.currentTimeMillis();
-        if(state==Rules.State.QUEUED){j.progress=0;j.actualHeight=0;j.uri="";}
+        if(state==Rules.State.QUEUED){j.progress=0;j.actualHeight=0;j.uri="";j.mediaUris.clear();}
         try{persist();}catch(IOException e){jobs.set(jobs.indexOf(j),previous);throw e;}
         changed();
     }
@@ -106,8 +106,18 @@ final class JobStore {
         Job j=find(id);
         if(j==null||!Rules.canTransition(j.state,Rules.State.COMPLETE))throw new IOException("Invalid completion");
         Job previous=j.copy();
-        j.state=Rules.State.COMPLETE;j.uri=uri;j.actualHeight=actualHeight;j.progress=100;
+        j.state=Rules.State.COMPLETE;j.uri=uri;j.mediaUris=new ArrayList<>(Arrays.asList(uri));j.actualHeight=actualHeight;j.progress=100;
         j.detail="Saved and verified";j.updated=System.currentTimeMillis();
+        try{persist();}catch(IOException e){jobs.set(jobs.indexOf(j),previous);throw e;}
+        changed();
+    }
+    synchronized void completeGallery(String id,List<String> uris)throws IOException{
+        Job j=find(id);
+        if(j==null||uris==null||uris.isEmpty()||uris.size()>500||!Rules.canTransition(j.state,Rules.State.COMPLETE))
+            throw new IOException("Invalid gallery completion");
+        Job previous=j.copy();
+        j.mediaUris=new ArrayList<>(uris);j.uri=uris.get(0);j.state=Rules.State.COMPLETE;j.progress=100;
+        j.detail=uris.size()+" images saved and verified";j.updated=System.currentTimeMillis();
         try{persist();}catch(IOException e){jobs.set(jobs.indexOf(j),previous);throw e;}
         changed();
     }

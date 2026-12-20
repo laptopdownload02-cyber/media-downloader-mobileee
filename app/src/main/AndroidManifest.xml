@@ -13,6 +13,7 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".PlayerActivity" android:exported="false"/>
+        <activity android:name=".GalleryActivity" android:exported="false"/>
         <activity android:name=".MediaToolsActivity" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

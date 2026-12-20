@@ -12,7 +12,7 @@ import java.util.Objects;
 /** Deterministic, platform-independent policy. No network, filesystem or UI. */
 public final class Rules {
     private Rules() {}
-    public enum Kind { VIDEO, AUDIO, LIVE }
+    public enum Kind { VIDEO, AUDIO, LIVE, IMAGE }
     public enum State { QUEUED, RUNNING, STOPPING, COMPLETE, FAILED, STOPPED, INTERRUPTED }
     public enum Layer { ANONYMOUS, COOKIES, NATIVE_RECOVERY, ALTERNATE_NATIVE }
     public enum Scope { MAIN, OTHER }
@@ -41,12 +41,14 @@ public final class Rules {
         Objects.requireNonNull(kind);
         height(requested);
         if (kind == Kind.AUDIO) return "bestaudio/best";
+        if (kind == Kind.IMAGE) throw new IllegalArgumentException("Gallery engine required");
         String filter = requested == 0 ? "" : "[height=" + requested + "]";
         return "bestvideo" + filter + "+bestaudio/best" + filter;
     }
 
     public static boolean verifiedHeight(Kind kind, int requested, int actual, boolean hasAudio) {
         if (kind == Kind.AUDIO) return hasAudio;
+        if (kind == Kind.IMAGE) return false;
         return actual > 0 && hasAudio && (requested == 0 || actual == requested);
     }
 
@@ -113,7 +115,7 @@ public final class Rules {
 
     public static String destination(Scope scope, Kind kind, String url) {
         if(scope == Scope.OTHER) return "Media Downloader/Other Media/" + platform(url);
-        return "Media Downloader/" + (kind == Kind.AUDIO ? "Music" : kind == Kind.LIVE ? "Live" : "Videos");
+        return "Media Downloader/" + (kind == Kind.AUDIO ? "Music" : kind == Kind.LIVE ? "Live" : kind == Kind.IMAGE ? "Images" : "Videos");
     }
 
     public static String duplicateKey(String url, Scope scope, Kind kind, int height) {

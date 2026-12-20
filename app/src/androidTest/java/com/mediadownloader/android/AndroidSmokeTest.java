@@ -21,6 +21,9 @@ public class AndroidSmokeTest {
         StringBuilder ffmpeg=new StringBuilder();
         assertEquals(0,app().runtime.ffmpegCheck(new CancelToken(),line->ffmpeg.append(line).append('\n')));
         assertTrue("FFmpeg version was missing",ffmpeg.toString().toLowerCase(Locale.ROOT).contains("ffmpeg version"));
+        StringBuilder gallery=new StringBuilder();
+        assertEquals(0,app().runtime.gallery(java.util.Arrays.asList("--version"),app().getCacheDir(),new CancelToken(),line->gallery.append(line)));
+        assertTrue("Gallery-dl version was missing",gallery.toString().contains("1.30.10"));
     }
     @Test public void actualMediaQualityAndPublicationRecovery() throws Exception {
         MediaApp app=app();

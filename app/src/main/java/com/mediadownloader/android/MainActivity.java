@@ -35,10 +35,10 @@ public final class MainActivity extends Activity {
     private String previewUrl="",draft="";
     private CancelToken analyzeToken;
     private long generation;
+    private final Runnable updateRows=()->{if(adapter!=null)adapter.refresh();};
     private final Runnable dataListener=()->handler.post(()->{
         handler.removeCallbacks(updateRows);handler.postDelayed(updateRows,180);
     });
-    private final Runnable updateRows=()->{if(adapter!=null)adapter.refresh();};
     private static final int COOKIE_REQUEST=801,LOG_REQUEST=802,BACKUP_REQUEST=803,RESTORE_REQUEST=804;
 
     @Override public void onCreate(Bundle saved){
@@ -136,7 +136,7 @@ public final class MainActivity extends Activity {
         input.setBackground(rounded(background,12,outline));composer.addView(input,margins(-1,dp(48),0,8));
         LinearLayout actions=row();
         Button paste=button("Paste",false,()->{
-            ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
             if(clipboard.hasPrimaryClip()&&clipboard.getPrimaryClip()!=null&&clipboard.getPrimaryClip().getItemCount()>0){
                 CharSequence content=clipboard.getPrimaryClip().getItemAt(0).coerceToText(this);
                 if(content!=null){input.setText(content.toString().trim());input.setSelection(input.length());}
@@ -151,6 +151,20 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(0,dp(44),1);pp.leftMargin=dp(8);
         extra.addView(button("Playlist",false,this::playlistDialog),pp);
         composer.addView(extra,margins(-1,-2,6,0));
+        if(tab==1)composer.addView(button("Download image gallery",false,()->{
+            try{
+                String url=Rules.validatedUrl(input.getText().toString());
+                new AlertDialog.Builder(this).setTitle("Image gallery")
+                    .setMessage("Download supported images from this authorized link (up to 500 images)?")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Download",(d,w)->{
+                        try{
+                            Job job=new Job(url,Rules.platform(url)+" gallery",Rules.Scope.OTHER,Rules.Kind.IMAGE,0);
+                            if(app.jobs.enqueue(job)){startTransfer(DownloadService.ACTION_RUN,null);toast("Gallery added");}
+                            else toast("Identical gallery already exists");
+                        }catch(Exception ex){toast("Cannot add gallery safely");}
+                    }).show();
+            }catch(Exception ex){toast("Paste a valid HTTPS gallery link");}
+        }),margins(-1,dp(44),6,0));
         previewText=text("Choose Analyze to load available quality.",13,muted,false);previewText.setMaxLines(2);
         LinearLayout previewRow=row();
         thumbnail=new ImageView(this);thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -360,7 +374,7 @@ public final class MainActivity extends Activity {
             Job j=getItem(p);
             LinearLayout card=old instanceof LinearLayout?(LinearLayout)old:column();card.removeAllViews();pad(card,12,10);card.setBackground(rounded(panel,16,outline));
             card.addView(text(j.name,15,ink,true));
-            String quality=j.height==0?"Best":j.height+"p";
+            String quality=j.kind==Rules.Kind.IMAGE?"Images":j.height==0?"Best":j.height+"p";
             card.addView(text(Rules.platform(j.url)+" • "+j.kind+" • "+quality+" • "+j.state,12,muted,false));
             card.addView(text(j.detail+(j.state==Rules.State.COMPLETE&&j.actualHeight>0?" • "+j.actualHeight+"p":""),12,muted,false),margins(-1,-2,5,4));
             if(Rules.active(j.state)){
@@ -384,12 +398,16 @@ public final class MainActivity extends Activity {
     }
     private void play(Job job){
         if(job.uri.isEmpty()){toast("File unavailable");return;}
+        if(job.kind==Rules.Kind.IMAGE){
+            Intent gallery=new Intent(this,GalleryActivity.class).putStringArrayListExtra("images",new ArrayList<>(job.mediaUris));
+            startActivity(gallery);return;
+        }
         Intent i=new Intent(this,PlayerActivity.class).setData(Uri.parse(job.uri));i.putExtra("title",job.name);startActivity(i);
     }
     private void share(Job j){
         if(j.uri.isEmpty()){toast("File unavailable");return;}
         Uri uri=Uri.parse(j.uri);
-        Intent i=new Intent(Intent.ACTION_SEND).setType(j.kind==Rules.Kind.AUDIO?"audio/*":"video/*")
+        Intent i=new Intent(Intent.ACTION_SEND).setType(j.kind==Rules.Kind.IMAGE?"image/*":j.kind==Rules.Kind.AUDIO?"audio/*":"video/*")
                 .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try{startActivity(Intent.createChooser(i,"Share media"));}catch(RuntimeException e){toast("File unavailable");}
     }
@@ -432,6 +450,12 @@ public final class MainActivity extends Activity {
             public void onNothingSelected(AdapterView<?> p){}
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){app.settings.parallel(pos+1);}
         });content.addView(parallel,margins(-1,dp(48),3,10));
+        content.addView(text("Live disconnect recovery",14,ink,false));
+        Spinner timeout=spinner(Arrays.asList("10 seconds","30 seconds"));timeout.setSelection(app.settings.recoverySeconds()==10?0:1);
+        timeout.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> p){}
+            public void onItemSelected(AdapterView<?> p,View v,int pos,long id){app.settings.recoverySeconds(pos==0?10:30);}
+        });content.addView(timeout,margins(-1,dp(48),3,10));
         content.addView(button("Import authorized cookies",false,()->{
             Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,COOKIE_REQUEST);
         }),margins(-1,dp(48),2,6));

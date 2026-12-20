@@ -84,7 +84,7 @@ public final class DownloadService extends Service {
         closing=true;stopAll();releaseWakeLock();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){
-        closing=true;for(CancelToken t:running.values())t.stop();
+        closing=true;for(CancelToken t:running.values())t.abort();
         workers.shutdown();releaseWakeLock();main.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

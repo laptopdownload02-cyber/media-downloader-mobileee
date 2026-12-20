@@ -43,3 +43,15 @@ dependencies {
     androidTestImplementation 'androidx.test:core:1.6.1'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }
+
+// Build-host-only packaging of pinned pure-Python gallery extractors.
+def galleryAssets = layout.buildDirectory.dir('generated/galleryAssets')
+def galleryScript = rootProject.file('tools/package-gallery.py')
+tasks.register('packageGallery', Exec) {
+    inputs.file(galleryScript)
+    outputs.file(galleryAssets.map { it.file('gallery-python.zip') })
+    commandLine providers.gradleProperty('galleryPython').getOrElse('python3'),
+        galleryScript.absolutePath, galleryAssets.get().file('gallery-python.zip').asFile.absolutePath
+}
+android.sourceSets.main.assets.srcDir(galleryAssets)
+tasks.named('preBuild').configure { dependsOn(tasks.named('packageGallery')) }
