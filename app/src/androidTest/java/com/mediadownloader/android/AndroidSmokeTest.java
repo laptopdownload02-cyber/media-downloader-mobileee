@@ -50,6 +50,26 @@ public class AndroidSmokeTest {
             DownloadEngine.deleteTree(staging);
         }
     }
+    @Test public void nativeMainScreenAcceptsLinkWithoutMandatoryAnalysis() throws Exception {
+        try(androidx.test.core.app.ActivityScenario<MainActivity> scenario=androidx.test.core.app.ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                android.view.View root=activity.findViewById(android.R.id.content);
+                android.widget.EditText link=find(root,android.widget.EditText.class,null);
+                assertNotNull("Native URL input",link);
+                link.setText("https://example.invalid/a.mp4");
+                android.widget.Button download=find(root,android.widget.Button.class,"Download");
+                assertNotNull("Download action",download);assertTrue("Download must not require analyzer success",download.isEnabled());
+                assertNotNull("Exact PC font",activity.getResources().getFont(com.mediadownloader.android.R.font.geist_regular));
+                assertEquals(13,StudioAppearance.names().length);
+            });
+        }
+    }
+    private static <T extends android.view.View> T find(android.view.View v,Class<T> kind,String text){
+        if(kind.isInstance(v)&&(text==null||(v instanceof android.widget.TextView&&text.contentEquals(((android.widget.TextView)v).getText()))))return kind.cast(v);
+        if(v instanceof android.view.ViewGroup){android.view.ViewGroup group=(android.view.ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++){T result=find(group.getChildAt(i),kind,text);if(result!=null)return result;}}
+        return null;
+    }
     @Test public void actualHttpsPreviewDownloadAndAudioConversion() throws Exception {
         // User-owned generated fixture, frozen to a known source commit. Exercise
         // real network TLS, embedded yt-dlp, desktop policy, FFmpeg and MediaStore.

@@ -1,4 +1,4 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#151717" android:pathData="M0,0h48v48h-48z"/>
-    <path android:fillColor="#B8EE9B" android:pathData="M22,5h4v4h-4z M22,12h4v4h-4z M22,19h4v4h-4z M8,19h4v4h-4z M36,19h4v4h-4z M15,26h4v4h-4z M22,26h4v4h-4z M29,26h4v4h-4z M22,33h4v4h-4z M8,40h32v3h-32z"/>
+    <path android:fillColor="#161820" android:strokeColor="#F36F89" android:strokeWidth="0.6" android:pathData="M11,2H37Q46,2 46,11V37Q46,46 37,46H11Q2,46 2,37V11Q2,2 11,2Z"/>
+    <path android:fillColor="#F36F89" android:pathData="M21.6,6.0h4.2v4.2h-4.2z M21.6,11.2h4.2v4.2h-4.2z M21.6,16.4h4.2v4.2h-4.2z M6.0,21.6h4.2v4.2h-4.2z M21.6,21.6h4.2v4.2h-4.2z M37.2,21.6h4.2v4.2h-4.2z M11.2,26.8h4.2v4.2h-4.2z M21.6,26.8h4.2v4.2h-4.2z M32.0,26.8h4.2v4.2h-4.2z M16.4,32.0h4.2v4.2h-4.2z M21.6,32.0h4.2v4.2h-4.2z M26.8,32.0h4.2v4.2h-4.2z M6.0,37.2h4.2v4.2h-4.2z M11.2,37.2h4.2v4.2h-4.2z M16.4,37.2h4.2v4.2h-4.2z M21.6,37.2h4.2v4.2h-4.2z M26.8,37.2h4.2v4.2h-4.2z M32.0,37.2h4.2v4.2h-4.2z M37.2,37.2h4.2v4.2h-4.2z"/>
 </vector>

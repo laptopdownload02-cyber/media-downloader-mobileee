@@ -65,7 +65,7 @@ final class DownloadEngine {
                     app.diagnostics.event("download.exit "+exit);
                     // Never start the next layer behind a valid result, regardless of exit code.
                     File candidate=verifiedCandidate(stage,job,true);
-                    if(candidate!=null){publish(job,stage,candidate);return;}
+                    if(candidate!=null){MusicEnricher.lyrics(app,job,candidate,token);publish(job,stage,candidate);return;}
                     if(exit==0)throw new IOException("Downloader returned no verified output; check diagnostics and staging");
                 }finally{if(auth!=null)auth.delete();}
             }

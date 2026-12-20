@@ -22,10 +22,10 @@ public final class GalleryActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);images=getIntent().getStringArrayListExtra("images");
         if(images==null)images=new ArrayList<>();current=state==null?0:state.getInt("current");
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff101111);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(StudioAppearance.of(this).background);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,w)->{android.graphics.Insets b=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(b.left,b.top,b.right,b.bottom);return w;});
         Button back=new Button(this);back.setText("Back");back.setOnClickListener(v->finish());root.addView(back);
-        label=new TextView(this);label.setTextColor(0xffe8ece6);label.setGravity(Gravity.CENTER);root.addView(label);
+        label=new TextView(this);label.setTextColor(StudioAppearance.of(this).ink);label.setGravity(Gravity.CENTER);root.addView(label);
         image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);root.addView(image,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);
         Button prev=new Button(this);prev.setText("Previous");prev.setOnClickListener(v->{if(current>0){current--;load();}});

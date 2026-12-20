@@ -45,7 +45,7 @@ public final class PlayerActivity extends Activity {
     };
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff101111);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(StudioAppearance.of(this).background);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
@@ -79,7 +79,7 @@ public final class PlayerActivity extends Activity {
         });
         audio.addView(rate,new LinearLayout.LayoutParams(0,-2,1));root.addView(audio);
         lyric=label("",19);lyric.setGravity(Gravity.CENTER);nextLyric=label("",13);nextLyric.setGravity(Gravity.CENTER);
-        nextLyric.setTextColor(0xffa6b2a7);root.addView(lyric);root.addView(nextLyric);
+        nextLyric.setTextColor(StudioAppearance.of(this).muted);root.addView(lyric);root.addView(nextLyric);
         LinearLayout sync=row();
         sync.addView(control("-100 ms",()->changeOffset(-100)));
         offsetLabel=label("0 ms",13);offsetLabel.setGravity(Gravity.CENTER);sync.addView(offsetLabel,new LinearLayout.LayoutParams(0,-2,1));
@@ -105,7 +105,7 @@ public final class PlayerActivity extends Activity {
         video.setVideoURI(source);
     }
     private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
-    private TextView label(String text,int size){TextView t=new TextView(this);t.setText(text==null?"":text);t.setTextSize(size);t.setTextColor(0xffe3e6e2);t.setPadding(16,6,16,6);return t;}
+    private TextView label(String text,int size){TextView t=new TextView(this);t.setText(text==null?"":text);t.setTextSize(size);t.setTextColor(StudioAppearance.of(this).ink);t.setPadding(16,6,16,6);return t;}
     private Button control(String text,Runnable click){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setTextSize(12);b.setOnClickListener(v->click.run());return b;}
     private void seek(int delta){if(video!=null){video.seekTo(Math.max(0,Math.min(video.getDuration(),video.getCurrentPosition()+delta)));active=-2;updateLyrics();updateChat();}}
     private void scheduleLyrics(){handler.removeCallbacks(ticker);if(lifecycleActive&&(!rows.isEmpty()||showChat))handler.post(ticker);}
@@ -170,8 +170,23 @@ public final class PlayerActivity extends Activity {
     private void restoreLyrics(){
         worker.execute(()->{
             try{
-                android.util.AtomicFile file=lyricFile();if(!file.getBaseFile().isFile())return;
-                byte[] bytes=file.readFully();if(bytes.length>1000000)throw new IOException("Lyrics too large");
+                android.util.AtomicFile file=lyricFile();byte[] bytes=null;
+                if(file.getBaseFile().isFile())bytes=file.readFully();
+                else{
+                    String id=getIntent().getStringExtra("jobId");Job job=id==null?null:((MediaApp)getApplication()).jobs.get(id);
+                    if(job!=null)for(String value:job.sidecarUris){
+                        Uri uri=Uri.parse(value);
+                        try(android.database.Cursor c=getContentResolver().query(uri,new String[]{MediaStore.MediaColumns.DISPLAY_NAME},null,null,null)){
+                            if(c==null||!c.moveToFirst()||!c.getString(0).toLowerCase(Locale.ROOT).endsWith(".lrc"))continue;
+                        }
+                        try(InputStream in=getContentResolver().openInputStream(uri)){
+                            if(in==null)continue;ByteArrayOutputStream buf=new ByteArrayOutputStream();byte[] block=new byte[8192];int n;
+                            while((n=in.read(block))!=-1){if(buf.size()+n>1_000_000)throw new IOException("Lyrics too large");buf.write(block,0,n);}bytes=buf.toByteArray();
+                        }
+                        break;
+                    }
+                }
+                if(bytes==null)return;if(bytes.length>1000000)throw new IOException("Lyrics too large");
                 List<Lyrics.Row> parsed=Lyrics.parse(new String(bytes,StandardCharsets.UTF_8));
                 handler.post(()->{if(!isDestroyed()){rows=parsed;active=-2;updateLyrics();scheduleLyrics();}});
             }catch(Exception e){handler.post(()->toast("Saved lyrics could not be read"));}

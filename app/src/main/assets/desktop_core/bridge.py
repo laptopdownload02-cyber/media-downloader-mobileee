@@ -9,7 +9,7 @@ import tempfile
 import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
-from . import commands, formats, cookies
+from . import commands, formats, cookies, music
 from .settings import Settings
 
 LAYER={"ANONYMOUS":"none","COOKIES":"file","NATIVE_RECOVERY":"yt_resume","ALTERNATE_NATIVE":"yt_alternate"}
@@ -70,6 +70,11 @@ def build_download(cfg):
     st=session(cfg)
     task=commands.make_task(original,kind,st,{"quality":f"{h}p" if h else "Terbaik","quality_origin":"explicit" if h else "default"})
     task.dest=str(Path(cfg["work"]).resolve())
+    opt=cfg.get("options") or {}
+    if kind=="audio" and opt.get("musicStudio"):
+        fmt=str(opt.get("musicFormat","M4A"))
+        if fmt not in music.FORMATS:raise ValueError("Unsupported music format")
+        task.opts.update(music_studio=True,music_format=fmt,music_cover=bool(opt.get("musicCover")),embed_meta=True)
     auth=LAYER[cfg["layer"]]
     if auth in commands.YOUTUBE_RECOVERY_LAYERS and task.site!="youtube":
         auth="file" if cfg.get("cookie") else "none"
@@ -137,10 +142,34 @@ def preview(cfg):
     print(json.dumps(parsed,ensure_ascii=False,separators=(",",":")),flush=True)
     return 0
 
+def music_search(cfg):
+    args=runtime_args(cfg)+music.search_args(str(cfg.get("query","")))
+    # PC search_args ends in -- then target. Attach explicit imported cookies only on retry.
+    if cfg.get("cookie"):args[-2:-2]=["--cookies",cfg["cookie"]]
+    with tempfile.TemporaryFile() as out:
+        try:result=subprocess.run(args,stdout=out,stderr=None,timeout=45)
+        except subprocess.TimeoutExpired:print("MD_ERROR|timeout");return 2
+        if out.tell()>12*1024*1024:return 2
+        out.seek(0)
+        try:data=json.load(out)
+        except (ValueError,UnicodeError):return result.returncode or 2
+    if result.returncode:return result.returncode
+    print(json.dumps(music.search_results(data),ensure_ascii=False,separators=(",",":")),flush=True)
+    return 0
+
+def music_lyrics(cfg):
+    tags={key:cfg.get(key,"") for key in ("title","artist","album","duration")}
+    try:synced,_plain=music.lookup_lyrics(tags)
+    except (OSError,ValueError):return 2
+    print(json.dumps({"synced":synced if music.valid_timed_lyrics(synced,tags["duration"]) else ""},ensure_ascii=False),flush=True)
+    return 0
+
 def main():
     operation, path=sys.argv[1:3]
     with open(path,encoding="utf-8") as f:cfg=json.load(f)
     if operation=="preview":return preview(cfg)
+    if operation=="music_search":return music_search(cfg)
+    if operation=="music_lyrics":return music_lyrics(cfg)
     if operation=="download":
         args=build_download(cfg)
         # Replace the bridge with yt-dlp in the same supervised process group.

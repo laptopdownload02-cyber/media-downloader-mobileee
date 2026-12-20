@@ -73,11 +73,11 @@ public final class MainActivity extends Activity {
     }
     private TextView text(String value,int size,int color,boolean bold){
         TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;
+        t.setTypeface(getResources().getFont(bold?R.font.geist_bold:R.font.geist_regular));return t;
     }
     private Button button(String value,boolean primary,Runnable click){
         Button b=new Button(this);b.setAllCaps(false);b.setText(value);b.setTextSize(13);
-        b.setTextColor(primary?0xff142015:ink);b.setBackground(rounded(primary?accent:panel,16,primary?0:outline));
+        b.setTextColor(primary?(app.settings.light()?Color.WHITE:0xff14161c):ink);b.setBackground(rounded(primary?accent:panel,16,primary?0:outline));
         b.setPadding(dp(12),dp(8),dp(12),dp(8));b.setMinHeight(dp(44));b.setMinimumHeight(dp(44));b.setOnClickListener(v->click.run());return b;
     }
     private void pad(View view,int horizontal,int vertical){view.setPadding(dp(horizontal),dp(vertical),dp(horizontal),dp(vertical));}
@@ -85,8 +85,8 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(w,h);p.topMargin=dp(top);p.bottomMargin=dp(bottom);return p;
     }
     private void colors(){
-        if(app.settings.light()){background=0xfff4f5f1;panel=0xffffffff;ink=0xff1f2420;muted=0xff667067;accent=0xffa7d9a0;outline=0xffd3dbd3;}
-        else{background=0xff101111;panel=0xff1d211e;ink=0xfff1f4ef;muted=0xffa6b2a7;accent=0xffb8ee9b;outline=0xff333b34;}
+        StudioAppearance appearance=StudioAppearance.of(this);
+        background=appearance.background;panel=appearance.panel;ink=appearance.ink;muted=appearance.muted;accent=appearance.accent;outline=appearance.outline;
     }
     private void build(){
         cancelAnalysis();preview=null;previewUrl="";adapter=null;input=null;search=null;
@@ -112,9 +112,9 @@ public final class MainActivity extends Activity {
         root.addView(header,margins(-1,-2,0,12));
         HorizontalScrollView scroller=new HorizontalScrollView(this);scroller.setHorizontalScrollBarEnabled(false);
         nav=row();scroller.addView(nav);
-        String[] labels={"Downloads","Other Media","History","Settings","Statistics"};
+        String[] labels={"Downloads","Other Media","Music Studio","History","Settings","Statistics"};
         for(int i=0;i<labels.length;i++){
-            final int page=i;Button b=button(labels[i],tab==i,()->{if(tab!=page){tab=page;build();}});
+            final int page=i<2?i:i-1;Button b=button(labels[i],i!=2&&tab==page,i==2?()->startActivity(new Intent(this,MusicStudioActivity.class)):()->{if(tab!=page){tab=page;build();}});
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(44));p.rightMargin=dp(6);nav.addView(b,p);
         }
         root.addView(scroller,margins(-1,-2,0,12));
@@ -384,7 +384,11 @@ public final class MainActivity extends Activity {
             card.addView(text(j.detail+(j.state==Rules.State.COMPLETE&&j.actualHeight>0?" • "+j.actualHeight+"p":""),12,muted,false),margins(-1,-2,5,4));
             if(Rules.active(j.state)){
                 MatrixProgressView progress=new MatrixProgressView(MainActivity.this,j.progress,accent,outline);
-                card.addView(progress,margins(-1,dp(10),2,6));
+                LinearLayout meter=row();
+                meter.addView(progress,new LinearLayout.LayoutParams(0,dp(10),1));
+                MatrixNumberView number=new MatrixNumberView(MainActivity.this,j.progress,accent);
+                meter.addView(number,new LinearLayout.LayoutParams(dp(66),dp(19)));
+                card.addView(meter,margins(-1,dp(24),2,6));
             }
             LinearLayout actions=row();
             if(j.state==Rules.State.COMPLETE){actions.addView(button("Play",true,()->play(j)));actions.addView(button("Share",false,()->share(j)));}
@@ -507,8 +511,11 @@ public final class MainActivity extends Activity {
         }),margins(-1,dp(48),2,6));
         content.addView(button("Remove imported cookies",false,()->{app.settings.cookies().delete();toast("Imported cookies removed");}),margins(-1,dp(48),2,12));
         content.addView(text("Appearance",17,ink,true),margins(-1,-2,6,8));
-        Switch theme=new Switch(this);theme.setText("Studio Paper");theme.setTextColor(ink);theme.setChecked(app.settings.light());
-        theme.setOnCheckedChangeListener((v,on)->{app.settings.light(on);build();});content.addView(theme,margins(-1,dp(48),0,8));
+        Spinner theme=spinner(Arrays.asList(StudioAppearance.names()));theme.setSelection(Arrays.asList(StudioAppearance.names()).indexOf(app.settings.theme()));
+        theme.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> p){}
+            public void onItemSelected(AdapterView<?> p,View v,int position,long id){String name=StudioAppearance.names()[position];if(!name.equals(app.settings.theme())){app.settings.theme(name);build();}}
+        });content.addView(theme,margins(-1,dp(48),0,8));
         content.addView(text("Backup and restore",17,ink,true),margins(-1,-2,12,8));
         content.addView(button("Export settings backup",false,()->{
             Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE)

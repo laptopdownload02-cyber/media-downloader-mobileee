@@ -67,6 +67,13 @@ class DesktopParityTests(unittest.TestCase):
         self.assertEqual(music.search_args("Example artist")[-1],"ytsearch20:Example artist")
         self.assertEqual(music.active_line([1000,2000],1500,500),1)
         self.assertEqual(music.parse_lrc("[00:01.50]A")[0][0],1500)
+    def test_pc_music_download_contract(self):
+        with tempfile.TemporaryDirectory() as work:
+            cfg=self.config(work);cfg.update(kind="AUDIO",height=0,options={"musicStudio":True,"musicFormat":"FLAC","musicCover":True})
+            a=bridge.build_download(cfg)
+            self.assertEqual(a[a.index("--audio-format")+1],"flac")
+            self.assertIn("--write-thumbnail",a);self.assertIn("--embed-metadata",a)
+            self.assertIn("--embed-thumbnail",a)
     def test_input_rejection(self):
         with self.assertRaises(ValueError):bridge.valid_url("https://example.org:8080/")
         with self.assertRaises(ValueError):bridge.valid_url("https://credential@example.org/")

@@ -38,3 +38,5 @@ Not performed locally: Android/resource linking, lint on Android SDK, APK signin
 See `docs/PARITY.md` for remaining work. Only promote to stable after every applicable gate is passed. All downloads must be authorized by the source owner and user.
 
 Latest internal changes use PC command generation for actual downloads, persistent download preferences snapshotted per task, native scoped companion-file publication for subtitles/artwork, file naming from PC output and format-aware verification. New emulator instrumentation downloads a real HTTPS video fixture and converts its audio to MP3; its outcome is pending CI. This is not proof of provider compatibility or complete feature parity.
+
+PC appearance port: 13 exact PC theme palettes, bundled Geist regular/bold with OFL license and origin, 7x7 PC matrix arrow and 3x5 progress readout. Music Studio invokes the desktop search and format functions, queues verified audio downloads, optionally saves matching LRCLIB synced lyrics, and lists saved tracks. These additions need current CI runtime and real device/provider tests.

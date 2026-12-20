@@ -31,7 +31,7 @@ public final class MediaToolsActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);app=(MediaApp)getApplication();
         ScrollView scroll=new ScrollView(this);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16),dp(12),dp(16),dp(12));content.setBackgroundColor(0xff101111);scroll.addView(content);
+        content.setPadding(dp(16),dp(12),dp(16),dp(12));content.setBackgroundColor(StudioAppearance.of(this).background);scroll.addView(content);
         if(Build.VERSION.SDK_INT>=35)content.setOnApplyWindowInsetsListener((v,insets)->{
             android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(dp(16)+bars.left,dp(12)+bars.top,dp(16)+bars.right,dp(12)+bars.bottom);return insets;
@@ -60,7 +60,7 @@ public final class MediaToolsActivity extends Activity {
         setContentView(scroll);
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private TextView label(String value,int size){TextView t=new TextView(this);t.setText(value==null?"Local media":value);t.setTextSize(size);t.setTextColor(0xffe5ede5);t.setPadding(0,dp(8),0,dp(8));return t;}
+    private TextView label(String value,int size){TextView t=new TextView(this);t.setText(value==null?"Local media":value);t.setTextSize(size);t.setTextColor(StudioAppearance.of(this).ink);t.setPadding(0,dp(8),0,dp(8));return t;}
     private Button button(String name,Runnable click){Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setOnClickListener(v->click.run());return b;}
     private Spinner spinner(List<String> values){Spinner s=new Spinner(this);s.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,values));return s;}
     private EditText number(String title,String value){EditText e=new EditText(this);e.setHint(title);e.setContentDescription(title);e.setText(value);e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL|android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);return e;}
