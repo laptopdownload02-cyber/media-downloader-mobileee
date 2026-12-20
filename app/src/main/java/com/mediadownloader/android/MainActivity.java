@@ -39,11 +39,12 @@ public final class MainActivity extends Activity {
     private final Runnable dataListener=()->handler.post(()->{
         handler.removeCallbacks(updateRows);handler.postDelayed(updateRows,180);
     });
-    private static final int COOKIE_REQUEST=801,LOG_REQUEST=802,BACKUP_REQUEST=803,RESTORE_REQUEST=804;
+    private static final int COOKIE_REQUEST=801,LOG_REQUEST=802,BACKUP_REQUEST=803,RESTORE_REQUEST=804,RELINK_REQUEST=805;
+    private String relinkJob="";
 
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);app=(MediaApp)getApplication();
-        if(saved!=null){tab=saved.getInt("tab",0);draft=saved.getString("draft","");}
+        if(saved!=null){tab=saved.getInt("tab",0);draft=saved.getString("draft","");relinkJob=saved.getString("relinkJob","");}
         acceptShare(getIntent());build();
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},800);
@@ -58,7 +59,7 @@ public final class MainActivity extends Activity {
     @Override public void onStart(){super.onStart();app.jobs.subscribe(dataListener);updateRows.run();}
     @Override public void onStop(){app.jobs.unsubscribe(dataListener);super.onStop();}
     @Override protected void onSaveInstanceState(Bundle b){
-        super.onSaveInstanceState(b);b.putInt("tab",tab);b.putString("draft",draft);
+        super.onSaveInstanceState(b);b.putInt("tab",tab);b.putString("draft",draft);b.putString("relinkJob",relinkJob);
     }
     @Override protected void onDestroy(){
         cancelAnalysis();analysisWorker.shutdown();ioWorker.shutdown();handler.removeCallbacksAndMessages(null);
@@ -391,7 +392,7 @@ public final class MainActivity extends Activity {
                 card.addView(meter,margins(-1,dp(24),2,6));
             }
             LinearLayout actions=row();
-            if(j.state==Rules.State.COMPLETE){actions.addView(button("Play",true,()->play(j)));actions.addView(button("Share",false,()->share(j)));}
+            if(j.state==Rules.State.COMPLETE){actions.addView(button("Play",true,()->play(j)));}
             else if(Rules.active(j.state)){actions.addView(button("Stop",false,()->{
                 if(j.state==Rules.State.QUEUED){try{app.jobs.transition(j.id,Rules.State.STOPPED,"Stopped before start");}catch(IOException e){toast("Cannot save queue");}}
                 else startTransfer(DownloadService.ACTION_STOP,j.id);
@@ -399,11 +400,28 @@ public final class MainActivity extends Activity {
             else {actions.addView(button("Retry",true,()->{try{
                 app.jobs.transition(j.id,Rules.State.QUEUED,"Waiting");startTransfer(DownloadService.ACTION_RUN,null);
             }catch(IOException e){toast("Cannot save queue");}}));}
-            if(!Rules.active(j.state))actions.addView(button("Remove record",false,()->new AlertDialog.Builder(MainActivity.this)
-                    .setMessage("Remove this history record? The saved media file will not be deleted.").setNegativeButton("Cancel",null)
-                    .setPositiveButton("Remove",(d,w)->{try{app.jobs.removeRecord(j.id);new File(getNoBackupFilesDir(),"chat/"+j.id+".jsonl").delete();}catch(IOException e){toast("Cannot save queue");}}).show()));
+            if(!Rules.active(j.state)){
+                Button more=button("More",false,()->{});more.setOnClickListener(v->{
+                    PopupMenu menu=new PopupMenu(MainActivity.this,more);
+                    if(j.state==Rules.State.COMPLETE){
+                        menu.getMenu().add("Share").setOnMenuItemClickListener(item->{share(j);return true;});
+                        if(j.kind!=Rules.Kind.IMAGE)menu.getMenu().add("Relink moved file").setOnMenuItemClickListener(item->{chooseRelink(j);return true;});
+                    }
+                    menu.getMenu().add("Remove record").setOnMenuItemClickListener(item->{
+                        new AlertDialog.Builder(MainActivity.this).setMessage("Remove this history record? The saved media file will not be deleted.").setNegativeButton("Cancel",null)
+                            .setPositiveButton("Remove",(d,w)->{try{app.jobs.removeRecord(j.id);new File(getNoBackupFilesDir(),"chat/"+j.id+".jsonl").delete();}catch(IOException e){toast("Cannot save queue");}}).show();
+                        return true;
+                    });menu.show();
+                });actions.addView(more);
+            }
             card.addView(actions);return card;
         }
+    }
+    private void chooseRelink(Job job){
+        relinkJob=job.id;
+        Intent choose=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(job.kind==Rules.Kind.AUDIO?"audio/*":"video/*").addCategory(Intent.CATEGORY_OPENABLE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(choose,RELINK_REQUEST);
     }
     private void play(Job job){
         if(job.uri.isEmpty()){toast("File unavailable");return;}
@@ -468,8 +486,8 @@ public final class MainActivity extends Activity {
         }
         form.addView(text("Parallel stream fragments",14,ink,true));
         Spinner fragments=spinner(Arrays.asList("1 (recommended)","2","3","4"));fragments.setSelection(old.number("fragments")-1);form.addView(fragments,margins(-1,dp(48),0,8));
-        String[] keys={"subtitles","embedSubtitles","automaticSubtitles","metadata","compatibleBest","liveFromStart","platformFolders"};
-        String[] names={"Save subtitle files","Embed subtitles","Include automatic captions","Embed metadata","Compatible best quality (up to 1080p)","YouTube live from start","Separate platform folders"};
+        String[] keys={"subtitles","embedSubtitles","automaticSubtitles","metadata","compatibleBest","liveFromStart","platformFolders","dupLiveHistory"};
+        String[] names={"Save subtitle files","Embed subtitles","Include automatic captions","Embed metadata","Compatible best quality (up to 1080p)","YouTube live from start","Separate platform folders","Check completed live recording duplicates"};
         ArrayList<Switch> switches=new ArrayList<>();
         for(int i=0;i<keys.length;i++){
             Switch v=new Switch(this);v.setText(names[i]);v.setTextColor(ink);v.setChecked(old.enabled(keys[i]));
@@ -549,7 +567,19 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
-        if(request==COOKIE_REQUEST){
+        if(request==RELINK_REQUEST){
+            String id=relinkJob;relinkJob="";Job job=app.jobs.get(id);if(job==null)return;
+            try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+            catch(SecurityException e){toast("Selected file does not permit persistent access");return;}
+            ioWorker.execute(()->{
+                try{
+                    Job expected=new Job(job.url,job.name,job.scope,job.kind,job.actualHeight);expected.requiresAudio=job.requiresAudio;
+                    MediaVerifier.Result checked=MediaVerifier.verify(this,uri,expected);
+                    app.jobs.relink(job.id,uri.toString(),checked.height());
+                    handler.post(()->toast("Media relinked"));
+                }catch(Exception e){handler.post(()->toast("Selected file could not be verified. Original record unchanged."));}
+            });
+        }else if(request==COOKIE_REQUEST){
             ioWorker.execute(()->{
                 File tmp=new File(app.getNoBackupFilesDir(),"cookies-import.tmp");
                 try(InputStream stream=getContentResolver().openInputStream(uri)){

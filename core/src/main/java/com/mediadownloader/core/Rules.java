@@ -99,16 +99,26 @@ public final class Rules {
     public static String platform(String url) {
         String host = URI.create(validatedUrl(url)).getHost().toLowerCase(Locale.ROOT);
         if (domain(host,"youtube.com") || domain(host,"youtu.be")) return "YouTube";
-        if (domain(host,"tiktok.com")) return "TikTok";
-        if (domain(host,"instagram.com")) return "Instagram";
-        if (domain(host,"facebook.com") || domain(host,"fb.watch")) return "Facebook";
-        if (domain(host,"x.com") || domain(host,"twitter.com")) return "X";
+        if (domain(host,"tiktok.com") || domain(host,"tt.site")) return "TikTok";
+        if (domain(host,"instagram.com") || domain(host,"instagr.am")) return "Instagram";
+        if (domain(host,"facebook.com") || domain(host,"fb.watch") || domain(host,"fb.com") || domain(host,"fb.me")) return "Facebook";
+        if (domain(host,"x.com") || domain(host,"twitter.com") || domain(host,"t.co")) return "X";
         if (domain(host,"showroom-live.com")) return "SHOWROOM";
         if (domain(host,"idn.app") || domain(host,"idntimes.com")) return "IDN";
-        if (domain(host,"bilibili.com") || domain(host,"b23.tv")) return "Bilibili";
+        if (domain(host,"bilibili.com") || domain(host,"b23.tv") || domain(host,"bilibili.tv") || domain(host,"bili2233.cn")) return "Bilibili";
         if (domain(host,"soundcloud.com")) return "SoundCloud";
-        if (domain(host,"reddit.com") || domain(host,"redd.it")) return "Reddit";
-        if (domain(host,"pinterest.com") || domain(host,"pin.it")) return "Pinterest";
+        if (domain(host,"reddit.com") || domain(host,"redd.it") || domain(host,"redditmedia.com")) return "Reddit";
+        if (domain(host,"pinterest.com") || domain(host,"pin.it") || domain(host,"pinterest.co.uk") || domain(host,"pinterest.de") || domain(host,"pinterest.fr") || domain(host,"pinterest.jp") || domain(host,"pinterest.ca") || domain(host,"pinterest.com.au")) return "Pinterest";
+        if (domain(host,"spotify.com")||domain(host,"spotify.link")||domain(host,"spoti.fi"))return "Spotify";
+        if (domain(host,"douyin.com")||domain(host,"iesdouyin.com"))return "Douyin";
+        if (domain(host,"xiaohongshu.com")||domain(host,"rednote.com")||domain(host,"xhslink.com")||domain(host,"xhslink.cn"))return "RedNote";
+        if (domain(host,"threads.net")||domain(host,"threads.com"))return "Threads";
+        if (domain(host,"music.apple.com")||domain(host,"itunes.apple.com"))return "Apple Music";
+        if (domain(host,"bandcamp.com"))return "Bandcamp";
+        if (domain(host,"pixiv.net")||domain(host,"pixiv.me"))return "Pixiv";
+        if (domain(host,"weibo.com")||domain(host,"weibo.cn")||domain(host,"t.cn"))return "Weibo";
+        for(String suffix:new String[]{"terabox.com","terabox.app","terabox.net","teraboxlink.com","1024tera.com","1024terabox.com","nephobox.com","4funbox.com","mirrobox.com","momerybox.com","tibibox.com","freeterabox.com","terasharelink.com"})
+            if(domain(host,suffix))return "TeraBox";
         return "Web";
     }
     private static boolean domain(String host,String suffix) { return host.equals(suffix) || host.endsWith("." + suffix); }
@@ -124,7 +134,19 @@ public final class Rules {
         return platformFolders?base+"/"+platform(url):base;
     }
 
+    public static String mediaIdentity(String url){
+        String normalized=validatedUrl(url);URI uri=URI.create(normalized);
+        String host=uri.getHost().toLowerCase(Locale.ROOT),id="";
+        if(domain(host,"youtu.be"))id=uri.getPath().replaceFirst("^/","").split("/",2)[0];
+        else if(domain(host,"youtube.com")){
+            String path=uri.getPath();
+            if(path.matches("/(?:shorts|live)/[A-Za-z0-9_-]{11}/?"))id=path.split("/")[2];
+            else if("/watch".equals(path)&&uri.getRawQuery()!=null)for(String param:uri.getRawQuery().split("&"))if(param.startsWith("v=")){id=param.substring(2);break;}
+        }
+        if(id.matches("[A-Za-z0-9_-]{11}"))return "yt:"+id;
+        return normalized;
+    }
     public static String duplicateKey(String url, Scope scope, Kind kind, int height) {
-        return validatedUrl(url) + "\n" + scope + "\n" + kind + "\n" + height(height);
+        return mediaIdentity(url) + "\n" + scope + "\n" + kind + "\n" + height(height);
     }
 }

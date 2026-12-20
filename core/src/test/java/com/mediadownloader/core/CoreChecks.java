@@ -37,6 +37,11 @@ public final class CoreChecks {
         yes(platform("https://fake-youtube.com/v").equals("Web"));
         yes(platform("https://youtube.com.evil.test/v").equals("Web"));
         yes(destination(Scope.OTHER,Kind.VIDEO,"https://x.com/a").equals("Media Downloader/Other Media/X"));
+        yes(platform("https://xhslink.com/a").equals("RedNote"));
+        yes(platform("https://www.terabox.com/a").equals("TeraBox"));
+        yes(platform("https://music.apple.com/a").equals("Apple Music"));
+        yes(mediaIdentity("https://youtu.be/AbCdEf12345?si=x").equals(mediaIdentity("https://www.youtube.com/watch?v=AbCdEf12345")));
+        yes(mediaIdentity("https://youtube.com/shorts/AbCdEf12345").equals(mediaIdentity("https://youtube.com/watch?v=AbCdEf12345")));
         yes(!duplicateKey("https://youtube.com/a",Scope.MAIN,Kind.VIDEO,720).equals(duplicateKey("https://youtube.com/a",Scope.MAIN,Kind.VIDEO,1080)));
         yes(!duplicateKey("https://youtube.com/a",Scope.MAIN,Kind.VIDEO,720).equals(duplicateKey("https://youtube.com/a",Scope.OTHER,Kind.VIDEO,720)));
         yes(safeName("../../bad/name.mp4").indexOf('/') == -1);

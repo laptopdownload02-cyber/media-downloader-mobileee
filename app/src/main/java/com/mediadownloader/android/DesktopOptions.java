@@ -17,7 +17,7 @@ final class DesktopOptions {
                 .put("subtitleLanguage",choice(raw,"subtitleLanguage","id_en","id","en","ja_en","all"))
                 .put("speedLimit",choice(raw,"speedLimit","unlimited","500k","1m","2m","5m","10m"))
                 .put("fragments",Math.max(1,Math.min(4,raw.optInt("fragments",1))));
-            for(String k:new String[]{"subtitles","embedSubtitles","automaticSubtitles","metadata","compatibleBest","liveFromStart","platformFolders","musicStudio","musicCover","musicLyrics"})
+            for(String k:new String[]{"subtitles","embedSubtitles","automaticSubtitles","metadata","compatibleBest","liveFromStart","platformFolders","musicStudio","musicCover","musicLyrics","dupLiveHistory"})
                 data.put(k,raw.optBoolean(k,k.equals("platformFolders")));
         }catch(JSONException impossible){throw new IllegalArgumentException(impossible);}
     }

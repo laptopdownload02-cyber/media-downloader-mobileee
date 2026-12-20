@@ -106,6 +106,25 @@ public class AndroidSmokeTest {
             }
         }
     }
+    @Test public void repeatedLiveHistoryDoesNotBlockNewRecording() throws Exception {
+        MediaApp app=app();
+        String url="https://example.invalid/live-"+UUID.randomUUID()+".m3u8";
+        Job old=new Job(url,"Old live",Rules.Scope.MAIN,Rules.Kind.LIVE,720);
+        Job next=new Job(url,"New live",Rules.Scope.MAIN,Rules.Kind.LIVE,720);
+        try{
+            assertTrue(app.jobs.enqueue(old));
+            app.jobs.transition(old.id,Rules.State.RUNNING,"Testing");
+            assertFalse(app.jobs.enqueue(next));
+            app.jobs.complete(old.id,"content://media/external/downloads/0",720);
+            assertTrue(app.jobs.enqueue(next));
+            app.jobs.transition(next.id,Rules.State.STOPPED,"Cleanup");
+        }finally{
+            for(Job job:new Job[]{old,next}){
+                Job current=app.jobs.get(job.id);
+                if(current!=null){if(Rules.active(current.state))app.jobs.transition(job.id,Rules.State.STOPPED,"Cleanup");app.jobs.removeRecord(job.id);}
+            }
+        }
+    }
     @Test public void durableQueueAndDeduplication() throws Exception {
         MediaApp app=app();
         Job job=new Job("https://example.invalid/test-"+UUID.randomUUID(),"Queue test",Rules.Scope.MAIN,Rules.Kind.VIDEO,720);

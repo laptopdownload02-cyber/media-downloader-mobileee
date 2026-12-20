@@ -69,8 +69,22 @@ final class JobStore {
     private void changed(){for(Runnable r:listeners)try{r.run();}catch(RuntimeException ignored){}}
     synchronized boolean enqueue(Job j) throws IOException {
         if(!healthy)throw new IOException("Queue storage needs recovery");
-        for(Job prior:jobs)if(prior.key().equals(j.key()) &&
-             (Rules.active(prior.state)||prior.state==Rules.State.COMPLETE))return false;
+        for(Job prior:jobs){
+            if(!Rules.mediaIdentity(prior.url).equals(Rules.mediaIdentity(j.url))||prior.kind!=j.kind)continue;
+            if(j.kind==Rules.Kind.LIVE&&Rules.active(prior.state))return false;
+            if(prior.scope!=j.scope)continue;
+            if(Rules.active(prior.state)&&prior.key().equals(j.key()))return false;
+            if(prior.state!=Rules.State.COMPLETE)continue;
+            // Match the desktop: new live sessions are allowed by default.
+            if(j.kind==Rules.Kind.LIVE){if(j.options.enabled("dupLiveHistory"))return false;continue;}
+            if(j.kind==Rules.Kind.VIDEO&&j.height>0&&prior.actualHeight!=j.height)continue;
+            if(j.kind==Rules.Kind.AUDIO){
+                String oldFormat=prior.options.enabled("musicStudio")?prior.options.string("musicFormat"):prior.options.string("audioFormat");
+                String newFormat=j.options.enabled("musicStudio")?j.options.string("musicFormat"):j.options.string("audioFormat");
+                if(!oldFormat.equalsIgnoreCase(newFormat))continue;
+            }
+            return false;
+        }
         jobs.add(j.copy());
         try{persist();}catch(IOException e){jobs.remove(jobs.size()-1);throw e;}
         changed();return true;
@@ -121,6 +135,13 @@ final class JobStore {
         j.detail=uris.size()+" images saved and verified";j.updated=System.currentTimeMillis();
         try{persist();}catch(IOException e){jobs.set(jobs.indexOf(j),previous);throw e;}
         changed();
+    }
+    synchronized void relink(String id,String uri,int verifiedHeight)throws IOException{
+        Job j=find(id);
+        if(j==null||j.state!=Rules.State.COMPLETE||j.kind==Rules.Kind.IMAGE||uri==null||!uri.startsWith("content://"))throw new IOException("Invalid relink");
+        Job before=j.copy();j.uri=uri;j.mediaUris=new ArrayList<>(Arrays.asList(uri));j.actualHeight=verifiedHeight;
+        j.detail="Relinked and verified";j.updated=System.currentTimeMillis();
+        try{persist();}catch(IOException e){jobs.set(jobs.indexOf(j),before);throw e;}changed();
     }
     synchronized void removeRecord(String id)throws IOException{
         Job j=find(id);if(j==null||Rules.active(j.state))return;
