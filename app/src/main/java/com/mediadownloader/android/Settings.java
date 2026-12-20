@@ -1,0 +1,31 @@
+package com.mediadownloader.android;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.io.File;
+
+final class Settings {
+    private final SharedPreferences prefs;
+    private final Context context;
+    Settings(Context c){context=c.getApplicationContext();prefs=context.getSharedPreferences("settings",Context.MODE_PRIVATE);}
+    int parallel(){ return Math.max(1,Math.min(3,prefs.getInt("parallel",1))); }
+    void parallel(int n){prefs.edit().putInt("parallel",Math.max(1,Math.min(3,n))).apply();}
+    boolean logging(){return prefs.getBoolean("logging",true);}
+    void logging(boolean on){prefs.edit().putBoolean("logging",on).apply();}
+    boolean light(){return prefs.getBoolean("light",false);}
+    void light(boolean on){prefs.edit().putBoolean("light",on).apply();}
+    org.json.JSONObject backup()throws org.json.JSONException{
+        return new org.json.JSONObject().put("schema",1).put("format","media-downloader-android-settings")
+                .put("parallel",parallel()).put("logging",logging()).put("light",light());
+    }
+    void restore(org.json.JSONObject data)throws org.json.JSONException{
+        if(data.getInt("schema")!=1||!"media-downloader-android-settings".equals(data.getString("format")))
+            throw new org.json.JSONException("Unsupported settings backup");
+        int n=data.getInt("parallel");
+        if(n<1||n>3)throw new org.json.JSONException("Invalid concurrency");
+        boolean enabled=data.getBoolean("logging"),paper=data.getBoolean("light");
+        if(!prefs.edit().putInt("parallel",n).putBoolean("logging",enabled).putBoolean("light",paper).commit())
+            throw new org.json.JSONException("Settings could not be committed");
+    }
+    File cookies(){return new File(context.getNoBackupFilesDir(),"authorized.cookies.txt");}
+}
