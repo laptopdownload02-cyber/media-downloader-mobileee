@@ -6,7 +6,7 @@ import org.json.JSONObject;
 import java.io.*;
 import java.util.*;
 
-/** Public, muxed HLS only. Failure without data defers to the normal downloader. */
+/** Public, muxed HLS or room-bound FLV. Failure without data defers to the normal downloader. */
 final class DirectRecorder {
     private final MediaApp app;
     private static final String UA="Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36";
@@ -26,6 +26,9 @@ final class DirectRecorder {
         if(!raw.isDirectory()&&!raw.mkdirs())throw new IOException("Cannot prepare live staging");
         int number=0,attempts=0;
         long failureSince=0;
+        CancelToken chatToken=new CancelToken();
+        Thread chatThread=null;
+        try{
         while(!stop.stopped()){
             if(!"live".equals(stream.optString("state"))){
                 if("ended".equals(stream.optString("state")))break;
@@ -43,6 +46,14 @@ final class DirectRecorder {
                     "-i",media,"-map","0:v:0","-map","0:a:0","-c","copy","-f","mpegts",target.getAbsolutePath()));
             app.diagnostics.event("live.direct_start");
             app.jobs.progress(job.id,0,"Recording live stream");
+            if(chatThread==null&&number==1&&app.settings.captureChat()&&Rules.platform(job.url).equalsIgnoreCase("SHOWROOM")){
+                File root=new File(app.getNoBackupFilesDir(),"chat");
+                File chat=new File(root,job.id+".jsonl");
+                if((root.isDirectory()||root.mkdirs())&&!chat.exists()){
+                    chatThread=new Thread(()->{try{app.runtime.showroomChat(job.url,chat,chatToken);}catch(Exception ignored){app.diagnostics.event("live.chat_unavailable");}},"showroom-chat");
+                    chatThread.setDaemon(true);chatThread.start();
+                }
+            }
             int exit;
             try{exit=app.runtime.ffmpeg(args,raw,stop,line->{});}
             catch(Exception e){
@@ -58,6 +69,10 @@ final class DirectRecorder {
             if(!delay(stop,800))break;
             stream=reconnect(job,stop);
             if(SystemClock.elapsedRealtime()-failureSince>=app.settings.recoverySeconds()*1000L&&!"live".equals(stream.optString("state")))break;
+        }
+        }finally{
+            chatToken.stop();
+            if(chatThread!=null)try{chatThread.join(3000);}catch(InterruptedException e){Thread.currentThread().interrupt();}
         }
         if(segments(raw).isEmpty())return null;
         app.jobs.progress(job.id,99,"Finalizing live recording");

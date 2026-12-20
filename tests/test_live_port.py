@@ -39,4 +39,49 @@ class LivePortChecks(unittest.TestCase):
             self.assertEqual(out["heights"],[1080,720])
             self.assertEqual(bridge.resolve("https://example.test/master.m3u8",2160)["state"],"unknown")
 
+
+class TikTokPublicChecks(unittest.TestCase):
+    def room(self):
+        from desktop_live import tiktok_public as tt
+        room=tt.Room("example")
+        room.ingest({"room":{"id":"1234567890123","owner":{"uniqueId":"example"},"status":2,"stream_url":{"flv_pull_url":{"hd":"https://live.tiktokcdn.com/a.flv","sd":"https://live.tiktokcdn.com/b.flv"},"flv_pull_url_params":{"hd":{"height":720},"sd":{"height":480}}}}})
+        return room
+    def test_room_verified(self):
+        self.assertEqual(self.room().room_id,"1234567890123")
+        self.assertEqual({s.height for s in self.room().ordered()},{480,720})
+    def test_different_owner_rejected(self):
+        from desktop_live import tiktok_public as tt
+        room=tt.Room("other")
+        room.ingest({"room":{"id":"1234567890123","owner":{"uniqueId":"example"},"status":2,"stream_url":{"flv_pull_url":{"hd":"https://live.tiktokcdn.com/a.flv"}}}})
+        self.assertFalse(room.streams);self.assertFalse(room.room_id)
+    def test_exact_flv(self):
+        with patch("desktop_live.tiktok_public.resolve",return_value=self.room()):
+            u="https://www.tiktok.com/@example/live"
+            out=bridge.resolve(u,480)
+            self.assertEqual(out["height"],480)
+            self.assertTrue(out["url"].endswith("b.flv"))
+            self.assertEqual(out["heights"],[720,480])
+            self.assertEqual(bridge.resolve(u,1080)["state"],"unknown")
+    def test_hydration_parser(self):
+        from desktop_live import tiktok_public as tt
+        h=tt.Hydration()
+        h.feed('<script id="SIGI_STATE" type="application/json">{"user":{"uniqueId":"example"}}</script>')
+        self.assertEqual(h.payloads,[{"user":{"uniqueId":"example"}}])
+
+class ChatChecks(unittest.TestCase):
+    def test_start_bound_and_dedupe(self):
+        from desktop_live.chat import Timeline
+        t=Timeline(100)
+        rows=[{"id":"old","create_at":98,"name":"X","comment":"Old"},
+              {"id":"new","create_at":101,"name":"Y","comment":"Hello"},
+              {"id":"gift","create_at":101,"type":"gift","comment":"Gift"}]
+        events=t.events(rows,102,2000)
+        self.assertEqual(events,[{"at_ms":1000,"author":"Y","text":"Hello"}])
+        self.assertEqual(t.events(rows,105,5000),[])
+    def test_unknown_initial_time(self):
+        from desktop_live.chat import Timeline
+        t=Timeline(100)
+        self.assertEqual(t.events([{"id":"old","comment":"Unknown"}],101,1000),[])
+        self.assertEqual(t.events([{"id":"new","comment":"New"}],105,5000)[0]["at_ms"],5000)
+
 if __name__=="__main__":unittest.main()

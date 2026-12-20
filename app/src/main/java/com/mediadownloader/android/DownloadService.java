@@ -18,6 +18,8 @@ public final class DownloadService extends Service {
     private boolean closing;
     private PowerManager.WakeLock wakeLock;
     private long lastNotification;
+    private final Runnable notificationRefresh=()->{if(!closing&&!running.isEmpty())updateNotification();};
+    private final Runnable jobListener=()->{main.removeCallbacks(notificationRefresh);main.postDelayed(notificationRefresh,550);};
 
     @Override public void onCreate(){
         super.onCreate(); app=(MediaApp)getApplication();
@@ -25,7 +27,7 @@ public final class DownloadService extends Service {
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Media transfers",NotificationManager.IMPORTANCE_LOW));
         PowerManager pm=getSystemService(PowerManager.class);
         wakeLock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"MediaDownloader:Transfer");
-        wakeLock.setReferenceCounted(false);
+        wakeLock.setReferenceCounted(false);app.jobs.subscribe(jobListener);
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent==null){stopSelf();return START_NOT_STICKY;}
@@ -59,9 +61,18 @@ public final class DownloadService extends Service {
         PendingIntent tap=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,DownloadService.class).setAction(ACTION_STOP_ALL),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         String text=running.isEmpty()?"Preparing transfer":running.size()+" active transfer"+(running.size()==1?"":"s");
-        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_status)
+        Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_status)
                 .setContentTitle("Media Downloader").setContentText(text).setContentIntent(tap)
-                .setOnlyAlertOnce(true).setOngoing(true).addAction(new Notification.Action.Builder(R.drawable.ic_status,"Stop all",stop).build()).build();
+                .setOnlyAlertOnce(true).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+                .addAction(new Notification.Action.Builder(R.drawable.ic_status,"Stop all",stop).build());
+        if(running.size()==1){
+            Job job=app.jobs.get(running.keySet().iterator().next());
+            if(job!=null){
+                boolean indeterminate=job.kind==Rules.Kind.LIVE||job.progress==0;
+                builder.setProgress(100,job.progress,indeterminate).setContentText(job.detail);
+            }
+        }
+        return builder.build();
     }
     private void updateNotification(){
         long t=SystemClock.elapsedRealtime();
@@ -84,7 +95,7 @@ public final class DownloadService extends Service {
         closing=true;stopAll();releaseWakeLock();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
     }
     @Override public void onDestroy(){
-        closing=true;for(CancelToken t:running.values())t.abort();
+        closing=true;app.jobs.unsubscribe(jobListener);for(CancelToken t:running.values())t.abort();
         workers.shutdown();releaseWakeLock();main.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

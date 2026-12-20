@@ -58,7 +58,10 @@ def _get(opener, url: str, referer: str, timeout: float, as_json: bool = True):
         },
     )
     with opener.open(req, timeout=timeout) as r:
-        body = r.read().decode("utf-8", "replace")
+        raw = r.read(4_000_001)
+        if len(raw) > 4_000_000:
+            raise ValueError("SHOWROOM response too large")
+        body = raw.decode("utf-8", "replace")
     return json.loads(body) if as_json else body
 
 

@@ -86,6 +86,10 @@ final class NativeRuntime {
         return supervise(cmd,working,cancel,lines);
     }
 
+    int showroomChat(String url,File target,CancelToken token)throws Exception{
+        ensure();
+        return supervise(Arrays.asList(python.getAbsolutePath(),"-m","desktop_live.chat",url,target.getAbsolutePath()),helpers,token,line->{});
+    }
     int liveBridge(List<String> args,CancelToken cancel,Consumer<String> lines)throws Exception{
         ensure();
         ArrayList<String> cmd=new ArrayList<>(Arrays.asList(python.getAbsolutePath(),"-m","desktop_live.bridge"));

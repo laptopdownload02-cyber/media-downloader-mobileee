@@ -4,7 +4,7 @@ import json
 import sys
 import urllib.request
 from urllib.parse import urlparse, urljoin
-from . import idn, showroom, directlive, hlsquality
+from . import idn, showroom, directlive, hlsquality, tiktok_public
 
 def https(url):
     try:
@@ -27,6 +27,9 @@ def classify(url):
     host=(urlparse(url).hostname or "").lower()
     if host in ("idn.app", "www.idn.app"): return "IDN"
     if host in ("showroom-live.com", "www.showroom-live.com"): return "SHOWROOM"
+    if host in ("tiktok.com","www.tiktok.com","m.tiktok.com"):
+        try:tiktok_public.handle(url);return "TIKTOK"
+        except ValueError:pass
     if urlparse(url).path.lower().endswith(".m3u8"): return "HLS"
     return ""
 
@@ -48,6 +51,19 @@ def resolve(url, exact=0, reconnect=False, previous=None, cookie=None, inspect=F
         if room["status"]=="offline": return {"state":"ended","title":title}
         streams=[item["url"] for item in room["streams"]]
         referer="https://www.showroom-live.com/"
+    elif kind=="TIKTOK":
+        room=tiktok_public.resolve(url)
+        title=room.title
+        if room.offline:return {"state":"ended","title":title}
+        if not room.room_id:return {"state":"unknown"}
+        referer=tiktok_public.REFERER
+        known=[item for item in room.ordered() if 144<=item.height<=4320]
+        heights=sorted({item.height for item in known},reverse=True)
+        eligible=[item for item in known if item.kind=="FLV" and (not exact or item.height==exact)]
+        if eligible:
+            selected=max(eligible,key=lambda item:(item.height,item.rank))
+            return {"state":"live","title":title or "TikTok Live","url":selected.url,"height":selected.height,"heights":heights,"referer":referer}
+        streams=[item.url for item in room.ordered() if item.kind=="HLS"]
     elif kind=="HLS":
         streams=[url]
         title="HLS live"

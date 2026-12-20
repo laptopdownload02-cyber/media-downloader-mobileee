@@ -378,8 +378,8 @@ public final class MainActivity extends Activity {
             card.addView(text(Rules.platform(j.url)+" • "+j.kind+" • "+quality+" • "+j.state,12,muted,false));
             card.addView(text(j.detail+(j.state==Rules.State.COMPLETE&&j.actualHeight>0?" • "+j.actualHeight+"p":""),12,muted,false),margins(-1,-2,5,4));
             if(Rules.active(j.state)){
-                ProgressBar progress=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);
-                progress.setMax(100);progress.setProgress(j.progress);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));card.addView(progress,margins(-1,dp(8),2,6));
+                MatrixProgressView progress=new MatrixProgressView(MainActivity.this,j.progress,accent,outline);
+                card.addView(progress,margins(-1,dp(10),2,6));
             }
             LinearLayout actions=row();
             if(j.state==Rules.State.COMPLETE){actions.addView(button("Play",true,()->play(j)));actions.addView(button("Share",false,()->share(j)));}
@@ -392,7 +392,7 @@ public final class MainActivity extends Activity {
             }catch(IOException e){toast("Cannot save queue");}}));}
             if(!Rules.active(j.state))actions.addView(button("Remove record",false,()->new AlertDialog.Builder(MainActivity.this)
                     .setMessage("Remove this history record? The saved media file will not be deleted.").setNegativeButton("Cancel",null)
-                    .setPositiveButton("Remove",(d,w)->{try{app.jobs.removeRecord(j.id);}catch(IOException e){toast("Cannot save queue");}}).show()));
+                    .setPositiveButton("Remove",(d,w)->{try{app.jobs.removeRecord(j.id);new File(getNoBackupFilesDir(),"chat/"+j.id+".jsonl").delete();}catch(IOException e){toast("Cannot save queue");}}).show()));
             card.addView(actions);return card;
         }
     }
@@ -402,7 +402,7 @@ public final class MainActivity extends Activity {
             Intent gallery=new Intent(this,GalleryActivity.class).putStringArrayListExtra("images",new ArrayList<>(job.mediaUris));
             startActivity(gallery);return;
         }
-        Intent i=new Intent(this,PlayerActivity.class).setData(Uri.parse(job.uri));i.putExtra("title",job.name);startActivity(i);
+        Intent i=new Intent(this,PlayerActivity.class).setData(Uri.parse(job.uri));i.putExtra("title",job.name).putExtra("jobId",job.id);startActivity(i);
     }
     private void share(Job j){
         if(j.uri.isEmpty()){toast("File unavailable");return;}
@@ -456,6 +456,9 @@ public final class MainActivity extends Activity {
             public void onNothingSelected(AdapterView<?> p){}
             public void onItemSelected(AdapterView<?> p,View v,int pos,long id){app.settings.recoverySeconds(pos==0?10:30);}
         });content.addView(timeout,margins(-1,dp(48),3,10));
+        Switch captureChat=new Switch(this);captureChat.setText("Save SHOWROOM public chat locally");captureChat.setTextColor(ink);
+        captureChat.setChecked(app.settings.captureChat());captureChat.setOnCheckedChangeListener((v,on)->app.settings.captureChat(on));
+        content.addView(captureChat,margins(-1,dp(48),0,10));
         content.addView(button("Import authorized cookies",false,()->{
             Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,COOKIE_REQUEST);
         }),margins(-1,dp(48),2,6));

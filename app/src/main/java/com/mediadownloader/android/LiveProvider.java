@@ -13,7 +13,7 @@ final class LiveProvider {
         URI uri=URI.create(Rules.validatedUrl(url));
         String host=uri.getHost().toLowerCase(Locale.ROOT);
         return host.equals("idn.app")||host.equals("www.idn.app")||host.equals("showroom-live.com")
-                ||host.equals("www.showroom-live.com")||uri.getPath().toLowerCase(Locale.ROOT).endsWith(".m3u8");
+                ||host.equals("www.showroom-live.com")||((host.equals("tiktok.com")||host.equals("www.tiktok.com")||host.equals("m.tiktok.com"))&&uri.getPath().matches("/@[A-Za-z0-9_.-]+/live/?"))||uri.getPath().toLowerCase(Locale.ROOT).endsWith(".m3u8");
     }
     static JSONObject lookup(MediaApp app,String mode,String url,int height,boolean cookie,CancelToken token)throws Exception{
         if(!supported(url)||token.stopped())return new JSONObject().put("state","unknown");
